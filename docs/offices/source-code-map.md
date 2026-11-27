@@ -36,6 +36,11 @@ interchangeable with every legacy JSONL builder input.
 selected groups at a fixed HF commit and checks hashes; it does not construct
 or certify the knowledge base. Restored source URIs are workspace-relative.
 
+`audit-fact-pilot.py` calls `pilot_inputs.audit_inputs()` to check a pinned
+review bundle against its canonical source. It makes no model calls and does
+not approve leakage freedom or legal meaning. Its report contains offsets and
+hashes, not source quotations.
+
 ## Constraints
 
 Use an editable source checkout: law_schema resolves schema files relative to
