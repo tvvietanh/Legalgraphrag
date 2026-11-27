@@ -15,6 +15,10 @@ class RemoteModelError(RuntimeError):
     pass
 
 
+# Identify this API application honestly; do not impersonate a web browser.
+APPLICATION_USER_AGENT = 'vnlegal-graphrag/0.1'
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise RemoteModelError('Redirect refused; credentials must stay at the configured endpoint')
@@ -106,7 +110,8 @@ class OpenAICompatibleJsonModel:
                     'Vai trò: ' + role}, {'role': 'user', 'content': content}]}
         request = Request(base.rstrip('/') + '/chat/completions',
                           data=json.dumps(body, ensure_ascii=False).encode('utf-8'),
-                          headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+                          headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json',
+                                   'User-Agent': APPLICATION_USER_AGENT})
         with self._budget_lock:
             if self.halted or self.calls_started >= self.max_calls:
                 raise RemoteModelError('Client request limit reached or client halted')
@@ -200,7 +205,8 @@ def list_remote_models(profile):
     timeout=profile.get('timeout',30)
     if type(timeout) not in (int,float) or not math.isfinite(timeout) or timeout<=0:
         raise ValueError('Invalid metadata request timeout')
-    request=Request(base+'/models',headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+    request=Request(base+'/models',headers={'Authorization':'Bearer '+key,'Accept':'application/json',
+                                           'User-Agent':APPLICATION_USER_AGENT})
     try:
         with build_opener(NoRedirect()).open(request,timeout=min(timeout,30)) as response:
             raw=response.read(1024*1024+1)

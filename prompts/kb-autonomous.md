@@ -64,3 +64,9 @@ HF checkpoint đã upload và verify tại draft/experiments/kb-autonomous-statu
 commit c345008d704c9a3241efb1157cebd2b732a53f46. Không upload lại prefix đó.
 Auth HF: gọi helper api() trước khi import huggingface_hub để HF_HOME đúng
 repo gốc; import SDK trước có thể dùng nhầm auth directory và gây401.
+
+Cập nhật mới nhất: HTTP403 catalog đã sửa bằng User-Agent ứng dụng thật
+vnlegal-graphrag/0.1, đúng hướng dẫn Cloudflare. GET thật trả200/có12model và
+gpt-6.1-sol. Không đổi key hoặc URL. POST thật sau sửa chưa retest; giữ
+reservation cũ. Đọc checkpoint và pending mới thay vì dựa vào trạng thái403
+lịch sử. Người dùng vừa yêu cầu chỉ commit local, chưa push code.
