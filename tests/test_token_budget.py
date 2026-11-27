@@ -1,0 +1,62 @@
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from vnlegal.token_budget import TokenLedger,BudgetedModel,BudgetError
+
+
+class Client:
+    model_id='fixture';revision='fixture';is_test_double=True;max_output_tokens=10
+    def __init__(self):self.usage=[];self.calls=0
+    def generate_json(self,role,payload):
+        self.calls+=1
+        self.usage.append({'prompt_tokens':10,'completion_tokens':5,'total_tokens':15})
+        return {'fixture':True}
+
+
+class BudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+    def test_reservations_persist_and_never_duplicate(self):
+        path=self.root/'ledger';a=TokenLedger(path,100);a.reserve('a','fixture',60)
+        b=TokenLedger(path,100)
+        with self.assertRaises(BudgetError):b.reserve('b','fixture',50)
+        with self.assertRaises(BudgetError):b.reserve('a','fixture',1)
+        self.assertEqual(b.status()['accounted_tokens'],60)
+    def test_success_releases_unused_hold(self):
+        a=TokenLedger(self.root/'ledger',100);a.reserve('a','fixture',60)
+        a.settle('a',{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15},True)
+        self.assertEqual(a.status()['remaining'],85)
+    def test_unknown_retains_hold(self):
+        a=TokenLedger(self.root/'ledger',100);a.reserve('a','fixture',60);a.settle('a')
+        self.assertEqual(a.status()['accounted_tokens'],60)
+        self.assertEqual(a.status()['requests'],{'uncertain':1})
+    def test_budget_changes_rejected(self):
+        TokenLedger(self.root/'ledger',100)
+        with self.assertRaises(BudgetError):TokenLedger(self.root/'ledger',200)
+    def test_over_reservation_usage_remains_accounted(self):
+        a=TokenLedger(self.root/'ledger',100);a.reserve('a','fixture',10)
+        with self.assertRaises(BudgetError):
+            a.settle('a',{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15},True)
+        self.assertEqual(a.status()['accounted_tokens'],15)
+    def test_transport_cached_once_and_no_repeat(self):
+        client=Client();a=TokenLedger(self.root/'ledger',10000)
+        model=BudgetedModel(client,a,self.root/'responses')
+        self.assertEqual(model.generate_json('fixture',{'synthetic':1}),{'fixture':True})
+        with self.assertRaises(BudgetError):model.generate_json('fixture',{'synthetic':1})
+        self.assertEqual(client.calls,1)
+        self.assertEqual(a.status()['accounted_tokens'],15)
+    def test_failure_cannot_trigger_automatic_retry(self):
+        class Broken(Client):
+            def generate_json(self,role,payload):raise TimeoutError()
+        client=Broken();a=TokenLedger(self.root/'ledger',10000)
+        model=BudgetedModel(client,a,self.root/'responses')
+        with self.assertRaises(TimeoutError):model.generate_json('fixture',{})
+        with self.assertRaises(BudgetError):model.generate_json('fixture',{})
+        self.assertEqual(a.status()['requests'],{'uncertain':1})
+
+
+if __name__=='__main__':unittest.main()
