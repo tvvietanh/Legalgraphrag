@@ -59,3 +59,8 @@ publication, mỗi mục có status passed và evidence gồm path/sha256 khớp
 thật. Phải đối chiếu nội dung, count, nguồn và runtime chứ không chỉ hash.
 benchmarks_run=false, main_merged=false; nêu rõ candidate và phần chờ review.
 Nếu còn thiếu bằng chứng, tiếp tục hoặc blocked, không tự tuyên bố hoàn thành.
+
+HF checkpoint đã upload và verify tại draft/experiments/kb-autonomous-status-v001,
+commit c345008d704c9a3241efb1157cebd2b732a53f46. Không upload lại prefix đó.
+Auth HF: gọi helper api() trước khi import huggingface_hub để HF_HOME đúng
+repo gốc; import SDK trước có thể dùng nhầm auth directory và gây401.

@@ -9,10 +9,8 @@ action="${1:-check}"
 case "$action" in
   start|schedule)
     "$python_bin" "$code_root/scripts/kb-supervisor.py" check --workspace "$workspace"
-    mkdir -p "$workspace/data/runs/kb-autonomous-v001"
-    nohup "$python_bin" -u "$code_root/scripts/kb-supervisor.py" "$action" --workspace "$workspace" \
-      >> "$workspace/data/runs/kb-autonomous-v001/supervisor.log" 2>&1 < /dev/null &
-    echo "Đã gửi yêu cầu. Dùng: bash scripts/run-kb-autonomous.sh status"
+    echo "Đang giữ supervisor ở foreground; dùng terminal khác để xem status hoặc stop."
+    exec "$python_bin" -u "$code_root/scripts/kb-supervisor.py" "$action" --workspace "$workspace"
     ;;
   check|status|stop|clean)
     "$python_bin" "$code_root/scripts/kb-supervisor.py" "$action" --workspace "$workspace"

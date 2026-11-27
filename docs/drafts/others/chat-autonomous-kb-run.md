@@ -43,8 +43,9 @@ bash scripts/undo-kb-autonomous.sh clean
 start chạy ngay, schedule hẹn một lần lúc 23:13 gần nhất giờ Việt Nam.
 Lúc thiết lập, lịch là 23:13 ngày 27/11/2026 (UTC+7). schedule và start
 không chạy song song: có lock supervisor; cùng session được resume cụ thể.
-Lệnh schedule chỉ gửi yêu cầu; phải xem status và supervisor_lock_held để
-xác nhận có tiến trình sống. Lịch phụ thuộc máy còn bật và không sleep.
+Wrapper giữ supervisor ở foreground để không báo thành công giả khi môi
+trường dọn process nền sau khi shell thoát. Dùng terminal khác xem status
+và supervisor_lock_held; khi agent chạy thì giữ bằng exec session. Lịch phụ thuộc máy còn bật và không sleep.
 Không gọi script P0–P4 cũ: cấu hình cũ dừng ngày 23/11 đã hết hạn.
 
 STOP chỉ dừng process con do supervisor tạo. clean từ chối khi còn lock;
@@ -65,3 +66,30 @@ chỉ dừng complete khi có completion-audit đối chiếu scope, ba graph, a
 tests, budget, review index và publication với artifact thật và hash.
 Hash đúng không tự chứng minh nội dung pháp lý: vẫn phải kiểm count/quan hệ/
 nguồn và runtime; không dùng fixture để tuyên bố mô hình thật đã chạy.
+
+## Xác nhận khởi chạy
+
+Đã thử nohup trong môi trường tool nhưng status not_started/lock=false;
+không coi đó là chạy thành công. Đã chuyển sang exec session được quản lý,
+kiểm handle 93123 còn sống và status scheduled/lock=true. Wake_at:
+2026-11-27T23:13:00+07:00. Đây là bằng chứng hẹn giờ hiện tại, chưa phải bằng
+chứng lượt Codex tương lai đã thực hiện hoặc API đã hết403.
+
+## Bàn giao trạng thái lên HF
+
+Đã thêm 5 tệp nhỏ vào draft/experiments/kb-autonomous-status-v001 tại commit
+c345008d704c9a3241efb1157cebd2b732a53f46: audit, validation pilot, checkpoint,
+pending và README. Kiểm hash/kích thước đạt; không có ledger, token, log API
+hoặc nội dung bản án. Không có output LLM mới hoặc graph mới trong gói này.
+
+Chẩn đoán phía người dùng (GET catalog, không tạo nội dung, không in khóa):
+
+```bash
+bash scripts/diagnose-kb-api.sh
+```
+
+Nếu API vẫn403, cần đối chiếu quyền truy cập endpoint với nhà cung cấp;
+không thay đổi/chống lại kiểm soát truy cập. Lịch Codex vẫn được giữ để đọc
+checkpoint và làm phần kỹ thuật còn độc lập, nhưng có thể trả blocked khi
+không thể tiến thêm. Push code vẫn phụ thuộc Git credential trong môi trường
+chạy: lệnh push trước do người dùng thực hiện không tự cấp credential cho agent.
