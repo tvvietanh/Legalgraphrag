@@ -70,3 +70,9 @@ vnlegal-graphrag/0.1, đúng hướng dẫn Cloudflare. GET thật trả200/có1
 gpt-6.1-sol. Không đổi key hoặc URL. POST thật sau sửa chưa retest; giữ
 reservation cũ. Đọc checkpoint và pending mới thay vì dựa vào trạng thái403
 lịch sử. Người dùng vừa yêu cầu chỉ commit local, chưa push code.
+
+Chỉ dẫn mới nhất: người dùng yêu cầu test trước khi duyệt lại tự động.
+Scheduler đã dừng và có STOP. Đọc checkpoint và live-api-tests-v001/review.md.
+Không tự clean STOP hoặc bật scheduler, không tự gọi thêm API trước duyệt
+lại. Catalog/smoke/features kỹ thuật đạt nhưng evidence quá rộng; decision
+provider báo2258 output vượt2048 nên client từ chối. Giữ pending và ledger.
