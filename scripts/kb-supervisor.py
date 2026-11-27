@@ -1,4 +1,4 @@
-"""Resume this Codex session at an approved time; no system service changes."""
+"""Run one sequential Codex worker from approved checkpoints; no system service changes."""
 import argparse
 from datetime import datetime, timedelta
 import fcntl
@@ -44,8 +44,10 @@ def store(path, value):
 
 def command(session, schema, output):
     # Normal workspace sandbox + automatic approval review. Never bypass protections.
-    return ['codex','--approve-for-me','-C',str(CODE),'exec','--sandbox','workspace-write',
-            'resume',session,'-','--json','--output-schema',str(schema),'-o',str(output)]
+    workspace=output.parents[3]
+    return ['codex','--approve-for-me','-C',str(CODE),'--add-dir',str(workspace),
+            'exec','--sandbox','workspace-write','--json',
+            '--output-schema',str(schema),'-o',str(output),'-']
 
 
 def completion_evidence(workspace, value):
@@ -94,7 +96,7 @@ def supervise(workspace, run, session, scheduled):
             output=run/(stamp+'-result.json');log=run/(stamp+'-events.jsonl')
             schema=CODE/'config/kb-autonomous-result.schema.json'
             prompt=(CODE/'prompts/kb-autonomous.md').read_text()
-            prompt+='\nWorkspace dữ liệu hiện tại: '+str(workspace)+'\n'
+            prompt+='\nWorkspace dữ liệu hiện tại: '+str(workspace)+'\nCode root: '+str(CODE)+'\nĐây là worker tuần tự riêng; không resume hội thoại TUI đang mở. Đọc checkpoint trước, không tạo worker con.\n'
             status('running',turn=turn,session_id=session,log=log.name)
             before_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=CODE,text=True).strip()
             with log.open('x') as stream:

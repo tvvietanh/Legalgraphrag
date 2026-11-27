@@ -26,9 +26,10 @@ class SupervisorTests(unittest.TestCase):
         self.assertTrue(s.quota_error('usage_limit_reached'))
         self.assertFalse(s.quota_error('HTTP 429'))
         self.assertFalse(s.quota_error('HTTP 403 access denied'))
-    def test_command_resumes_exact_session_and_preserves_sandbox(self):
-        cmd=s.command('fixture-session',Path('schema'),Path('output'))
-        self.assertIn('resume',cmd);self.assertIn('fixture-session',cmd)
+    def test_command_avoids_existing_writer_and_preserves_sandbox(self):
+        cmd=s.command('fixture-session',Path('schema'),Path('/workspace/data/runs/kb-autonomous-v001/output'))
+        self.assertNotIn('resume',cmd);self.assertNotIn('fixture-session',cmd)
+        self.assertIn('--add-dir',cmd);self.assertIn('/workspace',cmd)
         self.assertIn('workspace-write',cmd)
         self.assertFalse(any('bypass' in arg or 'danger-full' in arg for arg in cmd))
     def test_claim_of_completion_is_not_evidence(self):
