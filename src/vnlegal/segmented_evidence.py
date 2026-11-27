@@ -7,6 +7,16 @@ from jsonschema import Draft202012Validator
 from .enrichment_validation import validate_enrichment
 
 
+def schema_for_case(template, case_id):
+    """Bind a pilot schema to the new input identity without changing old artifacts."""
+    if not isinstance(case_id, str) or not case_id.strip():
+        raise ValueError('Expected nonempty case ID')
+    result = deepcopy(template)
+    result['properties']['case_id'] = {'const': case_id}
+    Draft202012Validator.check_schema(result)
+    return result
+
+
 def segment_passage(passage, source, max_characters=240):
     if type(max_characters) is not int or not 40<=max_characters<=400:
         raise ValueError('Segment size must be between 40 and 400 Unicode characters')

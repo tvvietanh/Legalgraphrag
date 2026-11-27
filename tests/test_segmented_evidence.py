@@ -6,10 +6,21 @@ import unittest
 from jsonschema import ValidationError
 
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
-from vnlegal.segmented_evidence import segment_passage,materialize,wire_schema
+from vnlegal.segmented_evidence import segment_passage,materialize,wire_schema,schema_for_case
 
 
 class SegmentTests(unittest.TestCase):
+    def test_new_case_never_inherits_pilot_identity(self):
+        template=deepcopy(self.schema)
+        template['properties']['case_id']={'const':'synthetic:old'}
+        bound=schema_for_case(template,'synthetic:new')
+        value=deepcopy(self.value);value['case_id']='synthetic:new'
+        passage=dict(self.p,case_id='synthetic:new')
+        materialize(value,'features',bound,passage,self.source,self.bundle)
+        self.assertEqual(template['properties']['case_id'],{'const':'synthetic:old'})
+        value['case_id']='synthetic:old'
+        with self.assertRaises(ValidationError):
+            materialize(value,'features',bound,passage,self.source,self.bundle)
     def setUp(self):
         self.source='Prefix. '+'N lấy xe. Giá trị 9.600.000 đồng; không suy thêm.\r\nN lấy xe.'+' Suffix.'
         self.a=8;self.b=len(self.source)-8

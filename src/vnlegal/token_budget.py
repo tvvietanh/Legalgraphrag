@@ -94,10 +94,17 @@ class BudgetedModel:
             usage = self.client.usage[-1] if len(self.client.usage) > before else None
             path = self.directory/(identifier+'.json')
             with path.open('x') as stream:
-                json.dump({'request_id':identifier,'response':result,'usage':usage},stream,ensure_ascii=False)
+                json.dump({'request_id':identifier,'response':result,'usage':usage,
+                           'response_metadata':getattr(self.client,'response_metadata',[]),
+                           'model_id':self.model_id,'revision':self.revision},stream,ensure_ascii=False)
             self.ledger.settle(identifier, usage, success=True)
             return result
-        except Exception:
+        except Exception as exc:
+            failure = self.directory/(identifier+'.failure.json')
+            with failure.open('x') as stream:
+                json.dump({'request_id':identifier,'error_type':type(exc).__name__,
+                           'usage':self.client.usage[before:],
+                           'response_metadata':getattr(self.client,'response_metadata',[])},stream)
             with self.ledger.connect() as db:
                 state = db.execute('SELECT status FROM requests WHERE id=?',(identifier,)).fetchone()
             if state and state[0]=='reserved':
