@@ -77,9 +77,12 @@ class BudgetedModel:
 
     def generate_json(self, role, payload):
         content = json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False)
-        fingerprint = json.dumps({'role':role,'model':self.model_id,
-            'revision':self.revision,'payload':payload,'output_cap':self.client.max_output_tokens},
-            ensure_ascii=False, sort_keys=True, allow_nan=False)
+        identity={'role':role,'model':self.model_id,'revision':self.revision,
+                  'payload':payload,'output_cap':self.client.max_output_tokens}
+        parameter=getattr(self.client,'output_limit_parameter','max_completion_tokens')
+        if parameter!='max_completion_tokens':identity['output_limit_parameter']=parameter
+        # Keep historical IDs identical for the unchanged default transport.
+        fingerprint=json.dumps(identity,ensure_ascii=False,sort_keys=True,allow_nan=False)
         identifier = hashlib.sha256(fingerprint.encode()).hexdigest()
         # Reserve UTF-8 payload bytes plus system/framing allowance and output cap.
         # This is conservative accounting, not a tokenizer or provider spending limit.

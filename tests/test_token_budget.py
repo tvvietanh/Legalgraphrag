@@ -2,6 +2,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import hashlib
+import json
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from vnlegal.token_budget import TokenLedger,BudgetedModel,BudgetError
@@ -57,6 +59,21 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):model.generate_json('fixture',{})
         with self.assertRaises(BudgetError):model.generate_json('fixture',{})
         self.assertEqual(a.status()['requests'],{'uncertain':1})
+    def test_default_parameter_preserves_historical_request_id(self):
+        client=Client();ledger=TokenLedger(self.root/'ledger',10000)
+        model=BudgetedModel(client,ledger,self.root/'responses')
+        model.generate_json('fixture',{'synthetic':1})
+        identity={'role':'fixture','model':'fixture','revision':'fixture',
+                  'payload':{'synthetic':1},'output_cap':10}
+        expected=hashlib.sha256(json.dumps(identity,ensure_ascii=False,sort_keys=True,allow_nan=False).encode()).hexdigest()
+        with ledger.connect() as db:actual=db.execute('SELECT id FROM requests').fetchone()[0]
+        self.assertEqual(actual,expected)
+    def test_explicit_parameter_variants_have_different_ids(self):
+        ledger=TokenLedger(self.root/'ledger',10000)
+        for parameter in ['max_completion_tokens','max_tokens']:
+            client=Client();client.output_limit_parameter=parameter
+            BudgetedModel(client,ledger,self.root/'responses').generate_json('fixture',{})
+        self.assertEqual(ledger.status()['requests'],{'succeeded':2})
 
 
 if __name__=='__main__':unittest.main()

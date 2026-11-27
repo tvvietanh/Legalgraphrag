@@ -60,7 +60,8 @@ class OpenAICompatibleJsonModel:
     def __init__(self, model_id, *, base_url_env='XAI247_BASE_URL',
                  api_key_env='XAI247_API_KEY', allow_paid_api=False, max_calls=1,
                  max_output_tokens=512, max_input_bytes=16000, timeout=60,
-                 expected_response_model=None, revision=None):
+                 expected_response_model=None, revision=None,
+                 output_limit_parameter='max_completion_tokens'):
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError('An explicit provider model ID is required')
         for name in (base_url_env, api_key_env):
@@ -74,6 +75,8 @@ class OpenAICompatibleJsonModel:
                 raise ValueError('Request/input/output limits must be positive integers')
         if type(allow_paid_api) is not bool:
             raise ValueError('Approval flag must be boolean')
+        if output_limit_parameter not in ('max_completion_tokens','max_tokens'):
+            raise ValueError('Unsupported output limit parameter')
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError('Timeout must be positive and finite')
         self.model_id = model_id
@@ -86,8 +89,10 @@ class OpenAICompatibleJsonModel:
         self.max_output_tokens = max_output_tokens
         self.max_input_bytes = max_input_bytes
         self.timeout = timeout
+        self.output_limit_parameter = output_limit_parameter
         self.calls_started = 0
         self.usage = []
+        self.response_metadata = []
         self.halted = False
         self._budget_lock = Lock()
 
@@ -101,7 +106,7 @@ class OpenAICompatibleJsonModel:
             raise RemoteModelError('Input exceeds byte limit; split explicitly without truncating evidence')
         base,key=endpoint_credentials({'base_url_env':self.base_url_env,'api_key_env':self.api_key_env})
         body = {'model': self.model_id, 'stream': False, 'n': 1,
-                'max_completion_tokens': self.max_output_tokens,
+                self.output_limit_parameter: self.max_output_tokens,
                 'response_format': {'type': 'json_object'},
                 'messages': [{'role': 'system', 'content':
                     'Bạn hỗ trợ nghiên cứu pháp luật Việt Nam. Trả một JSON object. '
@@ -127,6 +132,17 @@ class OpenAICompatibleJsonModel:
             if any(type(usage.get(k)) is not int or usage[k] < 0 for k in keys):
                 raise RemoteModelError('Provider did not return valid token accounting')
             self.usage.append({k: usage[k] for k in keys})
+            details=usage.get('completion_tokens_details')
+            reasoning=details.get('reasoning_tokens') if isinstance(details,dict) else None
+            choices=envelope.get('choices')
+            choice=choices[0] if isinstance(choices,list) and len(choices)==1 and isinstance(choices[0],dict) else {}
+            self.response_metadata.append({'requested_parameter':self.output_limit_parameter,
+                'requested_output_cap':self.max_output_tokens,
+                'reported_completion_tokens':usage['completion_tokens'],
+                'reasoning_tokens':reasoning if type(reasoning) is int and reasoning>=0 else None,
+                'finish_reason':choice.get('finish_reason') if choice.get('finish_reason') in
+                    ('stop','length','content_filter','tool_calls') else 'other',
+                'cap_respected':usage['completion_tokens']<=self.max_output_tokens})
             if (usage['total_tokens'] != usage['prompt_tokens'] + usage['completion_tokens']
                     or usage['completion_tokens'] > self.max_output_tokens):
                 raise RemoteModelError('Provider token accounting or output cap mismatch')
@@ -158,7 +174,7 @@ def read_remote_profile(root, path):
     if profile.pop('schema_version',None)!='vnlegal.remote-model.v1':
         raise ValueError('Unsupported remote profile')
     allowed={'model_id','revision','expected_response_model','base_url_env','api_key_env',
-             'max_calls','max_output_tokens','max_input_bytes','timeout'}
+             'max_calls','max_output_tokens','max_input_bytes','timeout','output_limit_parameter'}
     if set(profile)-allowed:
         raise ValueError('Unsupported profile fields; approval cannot be stored in the profile')
     return profile
