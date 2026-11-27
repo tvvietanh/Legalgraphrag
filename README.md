@@ -45,3 +45,9 @@ Code hiện hữu chưa chứng minh KB ba tầng đã hoàn chỉnh.
 Bản đồ file và thứ tự gọi hàm: [source-code-map.md](docs/offices/source-code-map.md).
 Code được đưa sang từng commit; xem tiến độ ở
 [refactor-commit-plan.md](docs/drafts/others/refactor-commit-plan.md).
+
+## Chạy tiếp công việc KB
+
+Bộ chạy, checkpoint, ngân sách và cách dừng/dọn:
+[hướng dẫn tự động](docs/drafts/others/chat-autonomous-kb-run.md).
+Không tự gọi model hoặc lập lịch khi chỉ mở repo.

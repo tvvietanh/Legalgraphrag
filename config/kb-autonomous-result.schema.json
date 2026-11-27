@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "status": {"type": "string", "enum": ["continue", "complete", "blocked"]},
+    "summary": {"type": "string"},
+    "next_step": {"type": "string"},
+    "progress_artifacts": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["status", "summary", "next_step", "progress_artifacts"],
+  "additionalProperties": false
+}
