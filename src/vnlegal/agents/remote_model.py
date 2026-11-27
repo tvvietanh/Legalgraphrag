@@ -61,7 +61,7 @@ class OpenAICompatibleJsonModel:
                  api_key_env='XAI247_API_KEY', allow_paid_api=False, max_calls=1,
                  max_output_tokens=512, max_input_bytes=16000, timeout=60,
                  expected_response_model=None, revision=None,
-                 output_limit_parameter='max_completion_tokens'):
+                 output_limit_parameter='max_completion_tokens', warn_on_output_cap=False):
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError('An explicit provider model ID is required')
         for name in (base_url_env, api_key_env):
@@ -89,6 +89,8 @@ class OpenAICompatibleJsonModel:
         self.max_output_tokens = max_output_tokens
         self.max_input_bytes = max_input_bytes
         self.timeout = timeout
+        if type(warn_on_output_cap) is not bool:raise ValueError('Expected boolean cap warning policy')
+        self.warn_on_output_cap=warn_on_output_cap
         self.output_limit_parameter = output_limit_parameter
         self.calls_started = 0
         self.usage = []
@@ -144,7 +146,7 @@ class OpenAICompatibleJsonModel:
                     ('stop','length','content_filter','tool_calls') else 'other',
                 'cap_respected':usage['completion_tokens']<=self.max_output_tokens})
             if (usage['total_tokens'] != usage['prompt_tokens'] + usage['completion_tokens']
-                    or usage['completion_tokens'] > self.max_output_tokens):
+                    or (usage['completion_tokens'] > self.max_output_tokens and not self.warn_on_output_cap)):
                 raise RemoteModelError('Provider token accounting or output cap mismatch')
             if envelope.get('model') != self.expected_response_model:
                 raise RemoteModelError('Provider response model identity mismatch')
@@ -174,7 +176,7 @@ def read_remote_profile(root, path):
     if profile.pop('schema_version',None)!='vnlegal.remote-model.v1':
         raise ValueError('Unsupported remote profile')
     allowed={'model_id','revision','expected_response_model','base_url_env','api_key_env',
-             'max_calls','max_output_tokens','max_input_bytes','timeout','output_limit_parameter'}
+             'max_calls','max_output_tokens','max_input_bytes','timeout','output_limit_parameter','warn_on_output_cap'}
     if set(profile)-allowed:
         raise ValueError('Unsupported profile fields; approval cannot be stored in the profile')
     return profile

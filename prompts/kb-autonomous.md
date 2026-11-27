@@ -82,3 +82,18 @@ kiểm kỹ thuật, chưa semantic-verified. Xem segmented-review-v002. Hai cap
 probe gửi32 đều provider báo441 (reasoning32) với cả hai tham số; không
 đổi max_tokens tự động hoặc bỏ guard. 341 tests offline đạt. Vẫn giữ STOP,
 chờ provider contract/user duyệt; không lặp request đã chạy.
+
+ỦY QUYỀN MỚI NHẤT, ưu tiên hơn các điểm chờ phía trên: người dùng đã duyệt
+chạy ngay tới reset và tiếp tục từ 23:13 ngày27/11 đến05:00 ngày28/11/2026
+giờ Việt Nam. Mỗi batch tối đa5 hồ sơ, tuần tự. Không benchmark, chỉ commit
+local, không push. Được tiếp tục dù output vượt cap từng request: dùng
+warn_on_output_cap=True, ghi cảnh báo và usage; không dùng lỗi đó để dừng
+toàn tiến trình. Tổng ngân sách input+output10M vẫn bắt buộc, ledger duy nhất.
+Không xóa khoản giữ cũ. Usage không hợp lệ không được bỏ qua vì không thể
+hạch toán. Dừng ở lỗi dịch vụ, hết ngân sách, đến deadline hoặc không thể
+tiến thêm có bằng chứng. Người dùng đã cho phép clean STOP để chạy lại.
+Các pilot segmented đã đạt: không gọi lại chúng. Tiếp tục code batch, cohort
+thống kê và enrichment/graph/agents trong ngân sách; không thu hẹp thành
+chỉ code hoặc fixture. Pending có ID, field, source/span/dòng. Khi kết thúc
+lưu checkpoint và báo đã làm/chưa làm. Cập nhật báo cáo sau từng batch.
+Code root là .worktrees/office-khang trong workspace gốc.

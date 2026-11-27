@@ -69,6 +69,7 @@ def completion_evidence(workspace, value):
 
 def supervise(workspace, run, session, scheduled):
     stop=run/'STOP'
+    deadline=datetime.fromisoformat('2026-11-28T05:00:00+07:00').timestamp()
     with (run/'supervisor.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise RuntimeError('A supervisor is already running')
@@ -77,17 +78,18 @@ def supervise(workspace, run, session, scheduled):
                 'updated_at':datetime.now().astimezone().isoformat(),**extra})
         def wait_until(epoch):
             while time.time()<epoch:
-                if stop.exists():status('stopped');return False
+                if stop.exists() or time.time()>=deadline:status('stopped',reason='stop_or_deadline');return False
                 time.sleep(min(2,max(0,epoch-time.time())))
-            return not stop.exists()
+            return not stop.exists() and time.time()<deadline
         if scheduled:
             wake=next_reset()
             status('scheduled',wake_at=wake.isoformat(),session_id=session)
             if not wait_until(wake.timestamp()):return
+        if not wait_until(time.time()+30):return
         no_progress=0
         previous_artifacts={}
         for turn in range(100):
-            if stop.exists():status('stopped');return
+            if stop.exists() or time.time()>=deadline:status('stopped',reason='stop_or_deadline');return
             stamp=str(time.time_ns())
             output=run/(stamp+'-result.json');log=run/(stamp+'-events.jsonl')
             schema=CODE/'config/kb-autonomous-result.schema.json'
@@ -100,7 +102,7 @@ def supervise(workspace, run, session, scheduled):
                     stdout=stream,stderr=subprocess.STDOUT,text=True,cwd=CODE,start_new_session=True)
                 process.stdin.write(prompt);process.stdin.close()
                 while process.poll() is None:
-                    if stop.exists():
+                    if stop.exists() or time.time()>=deadline:
                         os.killpg(process.pid,signal.SIGTERM)
                         try:process.wait(timeout=15)
                         except subprocess.TimeoutExpired:
