@@ -93,3 +93,10 @@ không thay đổi/chống lại kiểm soát truy cập. Lịch Codex vẫn đ�
 checkpoint và làm phần kỹ thuật còn độc lập, nhưng có thể trả blocked khi
 không thể tiến thêm. Push code vẫn phụ thuộc Git credential trong môi trường
 chạy: lệnh push trước do người dùng thực hiện không tự cấp credential cho agent.
+
+## Cập nhật sau yêu cầu test trước duyệt
+
+Người dùng yêu cầu test trước khi duyệt lại tự động; scheduler đã dừng và có
+STOP. Không tự bật lịch 23:13 cũ. Hai pilot ID đoạn đạt kỹ thuật nhưng cap
+provider còn chưa đúng kỳ vọng. Đọc ../p4-enrichment/segmented-evidence-pilot.md
+và ../p4-enrichment/xai247-output-cap-probes.md trước khi tiếp tục.

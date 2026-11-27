@@ -76,3 +76,9 @@ Scheduler đã dừng và có STOP. Đọc checkpoint và live-api-tests-v001/re
 Không tự clean STOP hoặc bật scheduler, không tự gọi thêm API trước duyệt
 lại. Catalog/smoke/features kỹ thuật đạt nhưng evidence quá rộng; decision
 provider báo2258 output vượt2048 nên client từ chối. Giữ pending và ledger.
+
+Cập nhật kết quả mới: features dùng ID đoạn v002 và decision v001 đã đạt
+kiểm kỹ thuật, chưa semantic-verified. Xem segmented-review-v002. Hai cap
+probe gửi32 đều provider báo441 (reasoning32) với cả hai tham số; không
+đổi max_tokens tự động hoặc bỏ guard. 341 tests offline đạt. Vẫn giữ STOP,
+chờ provider contract/user duyệt; không lặp request đã chạy.

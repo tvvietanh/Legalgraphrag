@@ -41,6 +41,12 @@ review bundle against its canonical source. It makes no model calls and does
 not approve leakage freedom or legal meaning. Its report contains offsets and
 hashes, not source quotations.
 
+`segmented_evidence.segment_passage()` builds source-pinned short segment IDs.
+The model selects IDs; `materialize()` computes original Unicode offsets and
+calls `validate_enrichment()`. Feature wire objects carry their own support IDs
+to avoid missing parallel evidence indices. The canonical enrichment schema
+stays unchanged. Short spans still require semantic review.
+
 ## Constraints
 
 Use an editable source checkout: law_schema resolves schema files relative to
