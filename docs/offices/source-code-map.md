@@ -55,3 +55,13 @@ KB layers still require their separate content-review and integration gates.
 The remote-model flag is a technical guard, not an independent spending approval.
 The Markdown adjudicator prompt is documentation, not automatically loaded by
 the runtime adapters. No model installation or service startup occurs on import.
+
+## Paired extraction experiments
+
+`context_experiment.py` adds candidate context filtering, neighboring segment
+links, actor/event/feature contracts and technical relation checks.
+`compare-context-extraction.py` runs a bounded paired AB versus AB+critic
+experiment using the existing token ledger. `summarize-context-experiment.py`
+builds source-linked X/Y review and metrics; it never manufactures human
+scores or a semantic winner from structural pass counts. These are experiment
+sidecars and do not replace canonical case schemas or production KB gates.

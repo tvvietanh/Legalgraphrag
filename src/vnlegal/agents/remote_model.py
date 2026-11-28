@@ -95,6 +95,7 @@ class OpenAICompatibleJsonModel:
         self.calls_started = 0
         self.usage = []
         self.response_metadata = []
+        self.last_response_content = None
         self.halted = False
         self._budget_lock = Lock()
 
@@ -153,7 +154,8 @@ class OpenAICompatibleJsonModel:
             choices = envelope.get('choices')
             if not isinstance(choices, list) or len(choices) != 1 or choices[0].get('finish_reason') != 'stop':
                 raise RemoteModelError('Generation incomplete, filtered or unsupported')
-            value = strict_json(choices[0]['message']['content'])
+            self.last_response_content = choices[0]['message']['content']
+            value = strict_json(self.last_response_content)
             if not isinstance(value, dict):
                 raise RemoteModelError('Expected a JSON object')
             return value

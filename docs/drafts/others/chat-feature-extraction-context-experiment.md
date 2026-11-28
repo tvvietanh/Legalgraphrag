@@ -32,6 +32,18 @@ chỉ là candidate, phải lưu đoạn bị loại/lý do và không khẳng �
 
 ## Thí nghiệm và kết luận
 
-Đang chuẩn bị input, schema, kiểm thử và rubric. Chưa có kết quả, chưa chọn
-phương án thắng. Đếm item/evidence hoặc điểm do cùng LLM tự chấm không đủ
-chứng minh độ đầy đủ/đúng nghĩa. Cần bảng review theo nguồn và giới hạn mẫu5.
+Đã chạy5hồ sơ với10POST, output và usage ở data/runs/context-comparison-v001/
+workspace gốc. AB2/5đạt QC; AB+C3/5đạt QC. AB35.034token, C thêm48.358token,
+tổng83.392 và tốn2,38lần AB. 357 tests offline đạt. Không retry request lỗi.
+
+C có sửa một số diễn đạt/quan hệ nhưng vẫn có lỗi và một output JSON sai;
+không đồng nghĩa ngữ nghĩa tốt hơn toàn diện. Literal từ nguồn OCR và giới
+hạn schema gây một số lần fail; cần phân biệt với bịa tình tiết. Nhận xét
+sơ bộ khi đọc nguồn chưa phải gold. Đếm item/evidence hoặc điểm do cùng
+LLM tự chấm không đủ chứng minh đầy đủ/đúng nghĩa.
+
+Đã có view X/Y, rubric và19QCpending gắn field/vị trí nguồn để người dùng
+kiểm. Chưa chọn phương án thắng cuối; gợi ý AB làm baseline, cân nhắc C có
+điều kiện sau review, chưa mở rộng đại trà. Không benchmark, không khởi
+động lịch cũ, chỉ commit local. Báo cáo chi tiết:
+[so sánh phương án](../p4-enrichment/context-extraction-comparison-v001.md).

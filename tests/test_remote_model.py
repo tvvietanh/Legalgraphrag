@@ -105,6 +105,15 @@ class RemoteTests(unittest.TestCase):
             factory.return_value.open.return_value=Response(envelope())
             with self.assertRaises(RemoteModelError):self.client(max_output_tokens=1).generate_json('role',{})
 
+    def test_invalid_model_json_retains_content_for_local_review_only(self):
+        client=self.client()
+        with patch('vnlegal.agents.remote_model.build_opener') as factory:
+            factory.return_value.open.return_value=Response(envelope('{"partial":'))
+            with self.assertRaises(RemoteModelError):client.generate_json('fixture',{})
+        self.assertEqual(client.last_response_content,'{"partial":')
+        self.assertEqual(client.response_metadata[-1]['finish_reason'],'stop')
+        self.assertEqual(client.usage[-1]['total_tokens'],15)
+
     def test_explicit_response_alias_is_checked(self):
         value=envelope();value['model']='fixture-version-2026'
         with patch('vnlegal.agents.remote_model.build_opener') as factory:
