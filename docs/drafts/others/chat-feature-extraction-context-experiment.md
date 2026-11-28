@@ -1,5 +1,27 @@
 # Thảo luận đặc trưng, ngữ cảnh và phản biện LLM
 
+## Cập nhật: đợt 500 hồ sơ
+
+Người dùng dừng thử nghiệm so sánh định dạng và duyệt một luồng duy nhất:
+chuẩn bị input materials có segment, gửi từng hồ sơ, nhận JSON và tự kiểm
+tra/phân loại. Đã duyệt 500 hồ sơ, batch 5, chạy tuần tự, cùng ledger 10M;
+không yêu cầu người dùng đọc từng test. Chỉ trích diễn biến/đặc trưng trong
+đợt này, chưa request decision hoặc critic. Input text/output JSON là lựa
+chọn quy trình, không phải kết luận thắng từ thử nghiệm định dạng chưa đủ mẫu.
+
+Đã chuẩn bị và kiểm offline 500 input/5.062 segment; chi tiết tại
+[extraction-500-v001.md](../p4-enrichment/extraction-500-v001.md).
+Gate đầu tiên là assistant đối chiếu 5 output với nguồn; không gọi LLM judge.
+Output sai được giữ nguyên và gom cuối đợt; lỗi dịch vụ/usage/budget dừng
+runner, không tự retry request chưa rõ kết quả. `technical_pass` không thay
+nghiệm thu nội dung; số tiền/khối lượng/nhầm tên có thể chỉ được gắn cờ nghi ngờ.
+
+Kết quả thực tế: chuẩn bị 500 input, sau rà bổ sung còn 492 ready/8 chặn;
+API nhận 1 output kỹ thuật đạt nhưng còn cờ, request thứ 2 lỗi URLError và
+chưa rõ usage. Dừng theo quy tắc đã thống nhất, không mở gate tiếp tục;
+chưa hoàn tất 500 output. Usage đã biết 6.305 token, khoản giữ chưa rõ
+14.631 token. Có báo cáo và checkpoint local; không push/upload.
+
 ## Vấn đề
 
 Người dùng nhận thấy features hiện tại giống tóm tắt vụ án. Bốn nhóm tự do
@@ -47,3 +69,22 @@ kiểm. Chưa chọn phương án thắng cuối; gợi ý AB làm baseline, câ
 điều kiện sau review, chưa mở rộng đại trà. Không benchmark, không khởi
 động lịch cũ, chỉ commit local. Báo cáo chi tiết:
 [so sánh phương án](../p4-enrichment/context-extraction-comparison-v001.md).
+
+## Thảo luận tiếp: định dạng và batch lỗi cuối đợt
+
+Người dùng đề xuất so JSON/text theo token và độ ổn định cho cả input/output;
+chuẩn bị prompt materials trước, chia batch, lưu hết response, gom lỗi riêng
+để xử lý sau. Đây là đề xuất đang thảo luận, chưa duyệt một đợt API mới.
+
+Gợi ý: tách lựa chọn input và output; đuôi file hoặc HTTP body JSON không
+quyết định token của messages.content. Cân nhắc input text có ID/ngữ cảnh
+gọn + output JSON tối giản để Python xử lý. So cùng nội dung với compact
+JSON trước khi chốt, không khẳng định một định dạng luôn tiết kiệm hơn.
+Chỉ đếm token chính xác khi biết tokenizer phù hợp; nếu chưa, ghi rõ ước
+lượng và đối chiếu usage pilot. Tính cả token sửa lỗi, không chỉ lần đầu.
+
+Lưu phản hồi trước parse/validate, nguồn và request_id/hash nhưng không
+lưu Authorization/secret. Phân biệt lỗi định dạng, schema/ID, ngữ nghĩa,
+truncated và dịch vụ. Lỗi nội dung gom cuối, lỗi dịch vụ/quota/auth thì
+dừng/chờ phù hợp chứ không tiếp tục dồn request. Request chưa rõ kết quả
+không tự gửi lại. Cap warning riêng không mặc nhiên là output hỏng.

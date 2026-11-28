@@ -65,3 +65,14 @@ experiment using the existing token ledger. `summarize-context-experiment.py`
 builds source-linked X/Y review and metrics; it never manufactures human
 scores or a semantic winner from structural pass counts. These are experiment
 sidecars and do not replace canonical case schemas or production KB gates.
+
+## Bounded 500-case extraction
+
+`prepare-extraction-500.py` selects and pins offline inputs from the compact
+release. `extraction_batch.narrative_region()` cuts conservative narrative
+boundaries; `narrative_segments()` keeps exact source offsets.
+`format_experiment.material()` serializes the structured-text prompt.
+`run-extraction-500.py` calls `BudgetedModel` through a raw-persisting adapter,
+then parses JSON and calls `extraction_batch.quality()` for classification.
+Source failures and model failures are separate; no automatic paid retry is
+performed. See [bounded-case-extraction.md](bounded-case-extraction.md).
