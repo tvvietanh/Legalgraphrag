@@ -121,3 +121,7 @@ it never cancels an already billable request or releases its reservation.
 created. Check `runner_active` in status rather than trusting the PID file;
 the runner lock prevents concurrent model workers. Start never clears a
 stop request or bypasses an unresolved error checkpoint.
+For isolated exec environments, use `start --foreground` within a managed
+long-running exec session; detached children may be cleaned up when the
+invocation ends. This mode tees output into the workspace log and propagates
+worker failures. Verify the lock/checkpoint rather than a launch message.
