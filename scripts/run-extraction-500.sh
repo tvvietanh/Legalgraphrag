@@ -17,6 +17,10 @@ case "${1:-status}" in
   start)
     [[ -d "$run_dir" ]] || { echo 'Chưa có input đã chuẩn bị.' >&2; exit 1; }
     [[ ! -e "$run_dir/stop-requested.json" ]] || { echo 'Còn yêu cầu dừng; cần kiểm tra trước khi chạy tiếp.' >&2; exit 1; }
+    if [[ "${2:-}" == '--foreground' ]]; then
+      "$python_bin" -u "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 500 --stream 2>&1 | tee -a "$run_dir/worker.log"
+      exit 0
+    fi
     nohup "$python_bin" -u "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 500 --stream >> "$run_dir/worker.log" 2>&1 < /dev/null &
     printf '%s\n' "$!" > "$run_dir/worker.pid"
     echo 'Đã gửi lệnh chạy nền. Dùng status để xác nhận runner_active và xem worker.log.' ;;
@@ -34,5 +38,5 @@ case "${1:-status}" in
   prepare) exec "$python_bin" "$code_root/scripts/prepare-extraction-500.py" --workspace "$workspace" ;;
   first) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 5 --stream ;;
   continue) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 500 --stream ;;
-  *) echo 'Sử dụng: bash scripts/run-extraction-500.sh [status|health|diagnose|plan-resume|prepare|first|resume-first|continue|start|stop]' >&2; exit 2 ;;
+  *) echo 'Sử dụng: bash scripts/run-extraction-500.sh [status|health|diagnose|plan-resume|prepare|first|resume-first|continue|start [--foreground]|stop]' >&2; exit 2 ;;
 esac
