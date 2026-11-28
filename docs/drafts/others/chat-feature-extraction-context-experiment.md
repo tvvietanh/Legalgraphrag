@@ -22,6 +22,20 @@ chưa rõ usage. Dừng theo quy tắc đã thống nhất, không mở gate ti�
 chưa hoàn tất 500 output. Usage đã biết 6.305 token, khoản giữ chưa rõ
 14.631 token. Có báo cáo và checkpoint local; không push/upload.
 
+## Khắc phục kết nối và chạy dài
+
+Người dùng yêu cầu kiểm tra lỗi trước khi mở batch dài. Đã tái hiện IPv6
+timeout trong khi IPv4 TLS/catalog nhanh; sửa trong client, không sửa mạng
+Ubuntu. Sau đó tái hiện HTTP524 sau125giây: nguyên nhân này ở proxy/origin,
+khác lỗi đường IPv6. Bổ sung log nguyên nhân, phase, timing/requestID,
+health GET và resume giữ nguyên uncertain/ledger, không retry POST.
+
+Ba POST xác nhận trong các ID chưa gửi của batch đầu có2HTTP thành công,
+1HTTP524. Một POST mới bằng SSE thành công, có DONE/usage; wrapper dùng
+IPv4+SSE cho các batch tiếp theo. Tổng đợt500 đã thử6ID, còn494 chưa gửi;
+chưa khẳng định dịch vụ ổn định dài hạn. Xem
+[api-transport-stability-v001.md](../p4-enrichment/api-transport-stability-v001.md).
+
 ## Vấn đề
 
 Người dùng nhận thấy features hiện tại giống tóm tắt vụ án. Bốn nhóm tự do

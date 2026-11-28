@@ -48,6 +48,24 @@ audited against its source without another paid LLM judge request.
 Accidentally echoed credentials are redacted from retained responses.
 Socket timeouts are not a guaranteed total request deadline.
 
+The XAI247 profile and shell batch commands use application-scoped IPv4 and
+SSE streaming with final usage requested. TLS hostname/certificate checks stay
+enabled. The direct Python CLI opts in with `--stream`. Raw SSE is saved as
+`raw-response.sse`; assembled content still follows the same JSON contract.
+Stream completion and usage are mandatory; no automatic POST retry or model
+fallback occurs. An ordinary JSON response to a streaming request is recorded
+as a non-stream fallback without a second request.
+
+Before each batch a bounded GET-only catalog check runs (up to three attempts,
+1/2-second backoff, immediate stop on authentication/forbidden/rate-limit errors). This
+does not certify generation readiness. A health-check failure pauses without
+submitting a new case. Genuine POST errors still stop and preserve holds.
+`--plan-resume` is read-only. Explicit `--resume-skip-uncertain` records which
+uncertain IDs are excluded, preserves their ledger holds and skips already
+attempted cases. Saved responses/usage require offline recovery first. The
+first-batch audit records reviewed outputs and explicitly skipped uncertain
+IDs separately. `--max-new-requests` bounds additional requests in a run.
+
 ## Classification
 
 Processing states: `ready`, `response_received`, `parse_failed`,
@@ -98,3 +116,8 @@ The shell wrapper defaults to read-only `status`. Its `prepare`, `first` and
 `continue` commands explicitly select the corresponding operations. A local
 `stop-requested.json` pauses subsequent requests after the current one ends;
 it never cancels an already billable request or releases its reservation.
+`start` launches the SSE runner under nohup with workspace-local logs, and
+`stop` requests a graceful stop after the current request. No OS service is
+created. Check `runner_active` in status rather than trusting the PID file;
+the runner lock prevents concurrent model workers. Start never clears a
+stop request or bypasses an unresolved error checkpoint.

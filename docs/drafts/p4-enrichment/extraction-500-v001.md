@@ -1,5 +1,9 @@
 # Chuẩn bị và trích xuất 500 hồ sơ
 
+Báo cáo này giữ lịch sử chuẩn bị/lượt lỗi đầu. Kết quả sửa kết nối IPv4,
+HTTP524, streaming và tiến độ mới nằm ở
+[api-transport-stability-v001.md](api-transport-stability-v001.md).
+
 ## Phạm vi đã duyệt
 
 Người dùng duyệt chuẩn bị 500 input, chạy tuần tự từng hồ sơ, 100 batch × 5.

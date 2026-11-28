@@ -76,3 +76,13 @@ boundaries; `narrative_segments()` keeps exact source offsets.
 then parses JSON and calls `extraction_batch.quality()` for classification.
 Source failures and model failures are separate; no automatic paid retry is
 performed. See [bounded-case-extraction.md](bounded-case-extraction.md).
+
+`ipv4_transport.py` provides application-scoped IPv4 HTTPS with normal host
+verification. `remote_failures.py` supplies redacted diagnostic categories;
+`api_health.py` performs bounded GET-only preflight checks.
+`batch_recovery.py` validates explicit skip-uncertain resume plans and the
+source-audit gate. `check-api-network.py` diagnoses DNS/TLS/catalog without
+model generation or host-network configuration changes.
+`sse_response.py` assembles bounded SSE content and preserves final usage;
+stream interruption, missing usage or inconsistent identity is rejected.
+Streaming transport does not change request fingerprints or authorize a retry.
