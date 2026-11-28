@@ -5,10 +5,14 @@ import math
 import os
 from pathlib import Path
 import re
+import time
 from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from ..remote_failures import failure_details,response_headers
+from ..ipv4_transport import IPv4HTTPSHandler
+from ..sse_response import assemble_sse
 
 
 class RemoteModelError(RuntimeError):
@@ -22,6 +26,11 @@ APPLICATION_USER_AGENT = 'vnlegal-graphrag/0.1'
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise RemoteModelError('Redirect refused; credentials must stay at the configured endpoint')
+
+
+def transport_opener(family):
+    if family not in ('auto','ipv4'):raise ValueError('Unsupported connection family')
+    return build_opener(NoRedirect(),IPv4HTTPSHandler()) if family=='ipv4' else build_opener(NoRedirect())
 
 
 def strict_json(value):
@@ -61,7 +70,7 @@ class OpenAICompatibleJsonModel:
                  api_key_env='XAI247_API_KEY', allow_paid_api=False, max_calls=1,
                  max_output_tokens=512, max_input_bytes=16000, timeout=60,
                  expected_response_model=None, revision=None,
-                 output_limit_parameter='max_completion_tokens', warn_on_output_cap=False):
+                 output_limit_parameter='max_completion_tokens', warn_on_output_cap=False,connection_family='auto',stream=False):
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError('An explicit provider model ID is required')
         for name in (base_url_env, api_key_env):
@@ -89,6 +98,10 @@ class OpenAICompatibleJsonModel:
         self.max_output_tokens = max_output_tokens
         self.max_input_bytes = max_input_bytes
         self.timeout = timeout
+        if connection_family not in ('auto','ipv4'):raise ValueError('Unsupported connection family')
+        self.connection_family=connection_family
+        if type(stream) is not bool:raise ValueError('Expected boolean streaming mode')
+        self.stream=stream
         if type(warn_on_output_cap) is not bool:raise ValueError('Expected boolean cap warning policy')
         self.warn_on_output_cap=warn_on_output_cap
         self.output_limit_parameter = output_limit_parameter
@@ -98,6 +111,8 @@ class OpenAICompatibleJsonModel:
         self.last_response_content = None
         self.last_http_error = None
         self.last_response_envelope = None
+        self.last_failure = None
+        self.transport_metadata = {}
         self.halted = False
         self._budget_lock = Lock()
 
@@ -111,18 +126,20 @@ class OpenAICompatibleJsonModel:
         return self._generate(role,content,preformatted=True,output_format=output_format,raw_output=True)
 
     def _generate(self,role,payload,*,preformatted=False,output_format='json',raw_output=False):
-        self.last_response_content=None
-        self.last_http_error=None
-        self.last_response_envelope=None
         if not self.allow_paid_api:
             raise RemoteModelError('API generation requires explicit approval')
         if self.halted or self.calls_started >= self.max_calls:
             raise RemoteModelError('Client request limit reached or client halted')
+        self.last_response_content=None
+        self.last_http_error=None
+        self.last_response_envelope=None
+        self.last_failure=None
+        self.transport_metadata={'connection_family':self.connection_family}
         content = payload if preformatted else json.dumps(payload, ensure_ascii=False, allow_nan=False)
         if len(content.encode('utf-8')) > self.max_input_bytes:
             raise RemoteModelError('Input exceeds byte limit; split explicitly without truncating evidence')
         base,key=endpoint_credentials({'base_url_env':self.base_url_env,'api_key_env':self.api_key_env})
-        body = {'model': self.model_id, 'stream': False, 'n': 1,
+        body = {'model': self.model_id, 'stream': self.stream, 'n': 1,
                 self.output_limit_parameter: self.max_output_tokens,
                 'messages': [{'role': 'system', 'content':
                     'Bạn hỗ trợ nghiên cứu pháp luật Việt Nam. '+
@@ -131,6 +148,7 @@ class OpenAICompatibleJsonModel:
                     'Chỉ dùng nguồn và ID được cung cấp; thiếu dữ kiện phải trả unknown. '
                     'Vai trò: ' + role}, {'role': 'user', 'content': content}]}
         if output_format=='json':body['response_format']={'type':'json_object'}
+        if self.stream:body['stream_options']={'include_usage':True}
         request = Request(base.rstrip('/') + '/chat/completions',
                           data=json.dumps(body, ensure_ascii=False).encode('utf-8'),
                           headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json',
@@ -139,20 +157,45 @@ class OpenAICompatibleJsonModel:
             if self.halted or self.calls_started >= self.max_calls:
                 raise RemoteModelError('Client request limit reached or client halted')
             self.calls_started += 1  # Failed requests may still have incurred usage.
+        started=time.monotonic();phase='opening'
         try:
-            with build_opener(NoRedirect()).open(request, timeout=self.timeout) as response:
-                raw = response.read(4 * 1024 * 1024 + 1)
+            with transport_opener(self.connection_family).open(request, timeout=self.timeout) as response:
+                self.transport_metadata['headers_seconds']=round(time.monotonic()-started,3)
+                self.transport_metadata['response_headers']=response_headers(getattr(response,'headers',None),key)
+                phase='reading';read_started=time.monotonic()
+                headers=getattr(response,'headers',{})
+                content_type=headers.get('content-type','') if hasattr(headers,'get') else ''
+                if self.stream and 'application/json' not in content_type.lower():
+                    phase='reading_stream';self.transport_metadata['wire_format']='sse'
+                    def observe(wire,content,chunks):
+                        nonlocal phase
+                        self.last_response_envelope=wire.replace(key,'[REDACTED]')
+                        self.last_response_content=content.replace(key,'[REDACTED]')
+                        self.transport_metadata['stream_chunks']=chunks
+                        if content and 'first_content_seconds' not in self.transport_metadata:
+                            self.transport_metadata['first_content_seconds']=round(time.monotonic()-started,3)
+                        observer=getattr(self,'stream_observer',None)
+                        if observer is not None:
+                            phase='persist_stream';observer(self.last_response_envelope,self.last_response_content)
+                            phase='reading_stream'
+                    envelope=assemble_sse(response,strict_json,observe)
+                    raw=json.dumps(envelope,ensure_ascii=False).encode()
+                else:
+                    self.transport_metadata['wire_format']='json_nonstream_fallback' if self.stream else 'json'
+                    raw = response.read(4 * 1024 * 1024 + 1)
+                self.transport_metadata['read_seconds']=round(time.monotonic()-read_started,3)
             if len(raw) > 4 * 1024 * 1024:
                 raise RemoteModelError('Response exceeds byte limit')
-            self.last_response_envelope=raw.decode('utf-8',errors='replace').replace(key,'[REDACTED]')
-            envelope = strict_json(raw)
+            if self.transport_metadata.get('wire_format')!='sse':
+                self.last_response_envelope=raw.decode('utf-8',errors='replace').replace(key,'[REDACTED]')
+            phase='decode';envelope = strict_json(raw)
             raw_choices=envelope.get('choices')
             if isinstance(raw_choices,list) and len(raw_choices)==1 and isinstance(raw_choices[0],dict):
                 message=raw_choices[0].get('message')
                 if isinstance(message,dict):
                     content_value=message.get('content')
                     self.last_response_content=content_value.replace(key,'[REDACTED]') if isinstance(content_value,str) else content_value
-            usage = envelope.get('usage', {})
+            phase='validate_usage';usage = envelope.get('usage', {})
             keys = ('prompt_tokens', 'completion_tokens', 'total_tokens')
             if any(type(usage.get(k)) is not int or usage[k] < 0 for k in keys):
                 raise RemoteModelError('Provider did not return valid token accounting')
@@ -171,6 +214,7 @@ class OpenAICompatibleJsonModel:
             if (usage['total_tokens'] != usage['prompt_tokens'] + usage['completion_tokens']
                     or (usage['completion_tokens'] > self.max_output_tokens and not self.warn_on_output_cap)):
                 raise RemoteModelError('Provider token accounting or output cap mismatch')
+            phase='validate_model'
             if envelope.get('model') != self.expected_response_model:
                 raise RemoteModelError('Provider response model identity mismatch')
             choices = envelope.get('choices')
@@ -185,17 +229,23 @@ class OpenAICompatibleJsonModel:
             if not isinstance(choices, list) or len(choices) != 1 or choices[0].get('finish_reason') != 'stop':
                 raise RemoteModelError('Generation incomplete, filtered or unsupported')
             self.last_response_content = choices[0]['message']['content'].replace(key,'[REDACTED]')
-            value = strict_json(self.last_response_content)
+            phase='parse_output';value = strict_json(self.last_response_content)
             if not isinstance(value, dict):
                 raise RemoteModelError('Expected a JSON object')
             return value
         except Exception as exc:
             self.halted = True
+            self.last_failure=failure_details(exc,phase)
             if isinstance(exc, HTTPError):
-                error_body=exc.read(16384).decode('utf-8',errors='replace').replace(key,'[REDACTED]')
+                try:error_body=exc.read(16384).decode('utf-8',errors='replace').replace(key,'[REDACTED]')
+                except Exception as body_error:
+                    error_body='';self.last_failure['body_read_error_type']=type(body_error).__name__
                 error_body=re.sub(r'(?:sk-|hf_)[A-Za-z0-9_-]+','[REDACTED]',error_body)
                 self.last_http_error={'status':exc.code,'body_redacted':error_body}
+                self.last_failure['response_headers']=response_headers(exc.headers,key)
                 exc.close()
+            partial=getattr(exc,'partial',None)
+            if isinstance(partial,bytes):self.last_response_envelope=partial[:4*1024*1024].decode('utf-8',errors='replace').replace(key,'[REDACTED]')
             # Discard provider response bodies, URLs, prompts and chained exceptions.
             kind = str(exc) if isinstance(exc, RemoteModelError) else type(exc).__name__
             if isinstance(exc,HTTPError) and type(exc.code) is int:
@@ -203,6 +253,8 @@ class OpenAICompatibleJsonModel:
             elif isinstance(exc,URLError):
                 kind='URLError_'+type(exc.reason).__name__
             raise RemoteModelError('Remote generation rejected: ' + kind) from None
+        finally:
+            self.transport_metadata.update(phase=phase,total_seconds=round(time.monotonic()-started,3))
 
 
 def read_remote_profile(root, path):
@@ -213,7 +265,7 @@ def read_remote_profile(root, path):
     if profile.pop('schema_version',None)!='vnlegal.remote-model.v1':
         raise ValueError('Unsupported remote profile')
     allowed={'model_id','revision','expected_response_model','base_url_env','api_key_env',
-             'max_calls','max_output_tokens','max_input_bytes','timeout','output_limit_parameter','warn_on_output_cap'}
+             'max_calls','max_output_tokens','max_input_bytes','timeout','output_limit_parameter','warn_on_output_cap','connection_family','stream'}
     if set(profile)-allowed:
         raise ValueError('Unsupported profile fields; approval cannot be stored in the profile')
     return profile
@@ -263,7 +315,7 @@ def list_remote_models(profile):
     request=Request(base+'/models',headers={'Authorization':'Bearer '+key,'Accept':'application/json',
                                            'User-Agent':APPLICATION_USER_AGENT})
     try:
-        with build_opener(NoRedirect()).open(request,timeout=min(timeout,30)) as response:
+        with transport_opener(profile.get('connection_family','auto')).open(request,timeout=min(timeout,30)) as response:
             raw=response.read(1024*1024+1)
         if len(raw)>1024*1024:raise RemoteModelError('Model catalog exceeds size limit')
         envelope=strict_json(raw);data=envelope.get('data')

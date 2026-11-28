@@ -8,5 +8,7 @@
   "max_calls": 1,
   "max_output_tokens": 512,
   "max_input_bytes": 16000,
-  "timeout": 60
+  "timeout": 60,
+  "connection_family": "ipv4",
+  "stream": true
 }

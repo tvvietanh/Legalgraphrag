@@ -96,6 +96,7 @@ class BudgetedModel:
             with path.open('x') as stream:
                 json.dump({'request_id':identifier,'response':result,'usage':usage,
                            'response_metadata':getattr(self.client,'response_metadata',[]),
+                           'transport':getattr(self.client,'transport_metadata',{}),
                            'model_id':self.model_id,'revision':self.revision},stream,ensure_ascii=False)
             self.ledger.settle(identifier, usage, success=True)
             return result
@@ -103,6 +104,8 @@ class BudgetedModel:
             failure = self.directory/(identifier+'.failure.json')
             with failure.open('x') as stream:
                 json.dump({'request_id':identifier,'error_type':type(exc).__name__,
+                           'failure_details':getattr(self.client,'last_failure',None),
+                           'transport':getattr(self.client,'transport_metadata',{}),
                            'usage':self.client.usage[before:],
                            'response_metadata':getattr(self.client,'response_metadata',[])},stream)
             with self.ledger.connect() as db:
