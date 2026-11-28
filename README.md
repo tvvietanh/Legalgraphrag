@@ -51,3 +51,9 @@ Code được đưa sang từng commit; xem tiến độ ở
 Bộ chạy, checkpoint, ngân sách và cách dừng/dọn:
 [hướng dẫn tự động](docs/drafts/others/chat-autonomous-kb-run.md).
 Không tự gọi model hoặc lập lịch khi chỉ mở repo.
+
+## Skill hỗ trợ làm việc
+
+[discussion-archive](skills/discussion-archive/SKILL.md): nhắc lưu các phiên
+thảo luận quan trọng; đầu vào là thảo luận/quyết định và bằng chứng thí nghiệm,
+đầu ra là bản tóm tắt tiếng Việt trong docs/drafts/others/, không chứa dữ liệu thật.
