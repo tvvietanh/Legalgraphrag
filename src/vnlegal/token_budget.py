@@ -3,7 +3,10 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+from contextlib import contextmanager
+from threading import RLock
 from datetime import datetime, timezone
+from .extraction_safety import request_reservation
 
 
 class BudgetError(RuntimeError):
@@ -15,6 +18,7 @@ class TokenLedger:
         if type(limit) is not int or limit < 1:
             raise ValueError('Positive token limit required')
         self.path = Path(path)
+        self._connection_lock = RLock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, token_limit INTEGER)')
@@ -24,8 +28,60 @@ class TokenLedger:
                 raise BudgetError('Budget limit changed; explicit reconciliation required')
         self.limit = limit
 
+    @contextmanager
     def connect(self):
-        return sqlite3.connect(self.path, timeout=30, isolation_level='IMMEDIATE')
+        # sqlite3.Connection.__exit__ commits/rolls back but does NOT close.
+        # Keep transactions short and close deterministically; model/network
+        # work is outside this lock, so request concurrency is unchanged.
+        with self._connection_lock:
+            db=sqlite3.connect(self.path, timeout=30, isolation_level='IMMEDIATE')
+            try:
+                with db:yield db
+            finally:db.close()
+
+    def request_status(self, identifier):
+        with self.connect() as db:
+            row=db.execute('SELECT reservation,charged,status FROM requests WHERE id=?',(identifier,)).fetchone()
+        return dict(zip(('reservation','charged','status'),row)) if row else None
+
+    def change_limit(self, new_limit, approval_reference):
+        """Explicit cumulative limit update; never reset request/accounting rows."""
+        if (type(new_limit) is not int or new_limit<1 or not isinstance(approval_reference,str)
+                or not approval_reference.strip()):
+            raise BudgetError('Positive total and explicit approval reference required')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute('SELECT token_limit FROM settings WHERE id=1').fetchone()[0]
+            if current!=self.limit:raise BudgetError('Concurrent budget change')
+            if new_limit<current:raise BudgetError('This operation only increases the cumulative limit')
+            if new_limit!=current:
+                db.execute('CREATE TABLE IF NOT EXISTS budget_changes (created TEXT,old_limit INTEGER,new_limit INTEGER,approval_reference TEXT)')
+                db.execute('INSERT INTO budget_changes VALUES (?,?,?,?)',
+                    (datetime.now(timezone.utc).isoformat(),current,new_limit,approval_reference))
+                db.execute('UPDATE settings SET token_limit=? WHERE id=1',(new_limit,))
+        self.limit=new_limit
+        return self.status()
+
+    def reconcile_saved_response(self, identifier, usage, evidence_sha256):
+        """Settle only an independently validated saved response; no model POST."""
+        valid=(isinstance(usage,dict) and all(type(usage.get(k)) is int and usage[k]>=0
+            for k in ('prompt_tokens','completion_tokens','total_tokens'))
+            and usage['total_tokens']==usage['prompt_tokens']+usage['completion_tokens'])
+        if (not valid or not isinstance(evidence_sha256,str) or len(evidence_sha256)!=64
+                or any(c not in '0123456789abcdef' for c in evidence_sha256)):
+            raise BudgetError('Valid saved usage and evidence hash required')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT charged,status FROM requests WHERE id=?',(identifier,)).fetchone()
+            if not row:raise BudgetError('Missing ledger history; restore it before recovery')
+            if row[1]=='succeeded':
+                if row[0]!=usage['total_tokens']:raise BudgetError('Saved usage differs from settled accounting')
+                return
+            if row[1] not in ('reserved','uncertain'):raise BudgetError('Unsupported accounting state')
+            db.execute('CREATE TABLE IF NOT EXISTS response_reconciliations (created TEXT,request_id TEXT,previous_status TEXT,previous_charge INTEGER,actual_charge INTEGER,evidence_sha256 TEXT)')
+            db.execute('INSERT INTO response_reconciliations VALUES (?,?,?,?,?,?)',
+                (datetime.now(timezone.utc).isoformat(),identifier,row[1],row[0],usage['total_tokens'],evidence_sha256))
+            db.execute('UPDATE requests SET charged=?,status=? WHERE id=?',(usage['total_tokens'],'succeeded',identifier))
 
     def reserve(self, identifier, role, amount):
         if type(amount) is not int or amount < 1:
@@ -76,7 +132,6 @@ class BudgetedModel:
             setattr(self, name, getattr(client, name, None))
 
     def generate_json(self, role, payload):
-        content = json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False)
         identity={'role':role,'model':self.model_id,'revision':self.revision,
                   'payload':payload,'output_cap':self.client.max_output_tokens}
         parameter=getattr(self.client,'output_limit_parameter','max_completion_tokens')
@@ -86,7 +141,7 @@ class BudgetedModel:
         identifier = hashlib.sha256(fingerprint.encode()).hexdigest()
         # Reserve UTF-8 payload bytes plus system/framing allowance and output cap.
         # This is conservative accounting, not a tokenizer or provider spending limit.
-        reservation = len(content.encode()) + len(role.encode()) + 4096 + self.client.max_output_tokens
+        reservation = request_reservation(role,payload,self.client.max_output_tokens)
         self.ledger.reserve(identifier, role, reservation)
         before = len(self.client.usage)
         try:

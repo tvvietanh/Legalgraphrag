@@ -1,0 +1,22 @@
+{
+  "schema_version": "vnlegal.labor-b-data.v1",
+  "repo_id": "legalgraphrag-teamm/vn-legalgraphrag-data",
+  "private": true,
+  "revision": "73fff2df61ba3e8ab477e1d1ade8984ff19b7124",
+  "snapshot_cases": 5000,
+  "production_ready": false,
+  "artifacts": {
+    "snapshot": {
+      "path": "releases/labor-b-kb5000-handoff-20261130-v001/kb-inputs-5000.tar.gz",
+      "bytes": 120855335,
+      "sha256": "44fe6bc40e691f9846cdbe5aa627e39f81007fd734813d6e8a2631420fe186ed",
+      "destination": "data/handoff/kb-5000-workspace"
+    },
+    "worker": {
+      "path": "releases/labor-b-kb5000-handoff-20261130-v001/labor-b.tar.gz",
+      "bytes": 975610743,
+      "sha256": "439fa7d71a57b614b41227bc0215108e2d1a724b655f6aff6ae0679d82fa0024",
+      "destination": "data/workers"
+    }
+  }
+}

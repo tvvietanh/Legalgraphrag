@@ -34,9 +34,10 @@ case "${1:-status}" in
   health) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --health-check ;;
   diagnose) exec "$python_bin" "$code_root/scripts/check-api-network.py" --workspace "$workspace" --network ;;
   plan-resume) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --plan-resume ;;
+  report) exec "$python_bin" "$code_root/scripts/report-extraction-500.py" --workspace "$workspace" ;;
   resume-first) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 5 --stream --resume-skip-uncertain ;;
   prepare) exec "$python_bin" "$code_root/scripts/prepare-extraction-500.py" --workspace "$workspace" ;;
   first) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 5 --stream ;;
   continue) exec "$python_bin" "$code_root/scripts/run-extraction-500.py" --workspace "$workspace" --run --through 500 --stream ;;
-  *) echo 'Sử dụng: bash scripts/run-extraction-500.sh [status|health|diagnose|plan-resume|prepare|first|resume-first|continue|start [--foreground]|stop]' >&2; exit 2 ;;
+  *) echo 'Sử dụng: bash scripts/run-extraction-500.sh [status|report|health|diagnose|plan-resume|prepare|first|resume-first|continue|start [--foreground]|stop]' >&2; exit 2 ;;
 esac

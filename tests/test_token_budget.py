@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import hashlib
 import json
+import sqlite3
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from vnlegal.token_budget import TokenLedger,BudgetedModel,BudgetError
@@ -74,6 +75,20 @@ class BudgetTests(unittest.TestCase):
             client=Client();client.output_limit_parameter=parameter
             BudgetedModel(client,ledger,self.root/'responses').generate_json('fixture',{})
         self.assertEqual(ledger.status()['requests'],{'succeeded':2})
+
+    def test_connection_closes_after_transaction_context(self):
+        ledger=TokenLedger(self.root/'ledger',100)
+        with ledger.connect() as db:self.assertEqual(db.execute('SELECT 1').fetchone(),(1,))
+        with self.assertRaises(sqlite3.ProgrammingError):db.execute('SELECT 1')
+
+    def test_failed_transaction_rolls_back_and_releases_connection(self):
+        ledger=TokenLedger(self.root/'ledger',100)
+        with self.assertRaises(ValueError):
+            with ledger.connect() as db:
+                db.execute('INSERT INTO requests VALUES (?,?,?,?,?,?)',('temporary','fixture',1,1,'reserved','synthetic'))
+                raise ValueError('fixture rollback')
+        ledger.reserve('temporary','fixture',1)
+        self.assertEqual(ledger.status()['accounted_tokens'],1)
 
 
 if __name__=='__main__':unittest.main()

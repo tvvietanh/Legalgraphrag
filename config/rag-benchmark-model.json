@@ -1,0 +1,14 @@
+{
+  "schema_version": "vnlegal.remote-model.v1",
+  "model_id": "gpt-6.1-sol",
+  "revision": null,
+  "expected_response_model": null,
+  "base_url_env": "XAI247_BASE_URL",
+  "api_key_env": "XAI247_API_KEY",
+  "max_calls": 2000,
+  "max_output_tokens": 1024,
+  "max_input_bytes": 60000,
+  "timeout": 300,
+  "connection_family": "ipv4",
+  "stream": true
+}

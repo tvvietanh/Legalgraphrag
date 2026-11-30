@@ -1,0 +1,16 @@
+{
+  "schema_version": "vnlegal.labor-b-experiments.v1",
+  "branch": "office-khang",
+  "primary_variants": ["vector", "naive-graph", "graph-agent1", "graph-agent2", "graph-agent3", "legalgraphrag"],
+  "optional_control": "project-graph",
+  "snapshot_cases": 5000,
+  "benchmark_test_questions": 200,
+  "benchmark_dev_questions": 40,
+  "case_graph_default": "candidate_only_requires_review",
+  "embedding": {"backend": "ollama", "model_id": "bge-m3", "revision": null, "ready": false},
+  "generation_profile": "config/rag-benchmark-model.json",
+  "labor_b_fresh_token_limit": 30000000,
+  "benchmark_pilot_sub_limit": 2000000,
+  "accounting": "Generation and extraction on laborB share its 30M ledger; pilot limit is a sublimit, not extra credit.",
+  "scope": "Six RAG configurations; same generation model, source snapshot, questions and context limit. No model fine-tuning planned."
+}

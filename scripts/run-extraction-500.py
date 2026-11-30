@@ -15,6 +15,7 @@ from vnlegal.extraction_batch import quality
 from vnlegal.token_budget import TokenLedger,BudgetedModel
 from vnlegal.batch_recovery import resume_plan,audit_covers_first_batch
 from vnlegal.api_health import health_check
+from vnlegal.extraction_safety import SessionLimit,request_reservation,quality_gate
 
 
 class HealthCheckUnavailable(RemoteModelError):pass
@@ -58,9 +59,12 @@ def main():
     p.add_argument('--plan-resume',action='store_true')
     p.add_argument('--resume-skip-uncertain',action='store_true')
     p.add_argument('--stream',action='store_true')
-    p.add_argument('--max-new-requests',type=int,default=500,choices=range(1,501))
+    p.add_argument('--max-new-requests',type=int,default=5,choices=range(1,501))
+    p.add_argument('--max-session-tokens',type=int,default=100000)
+    p.add_argument('--acknowledge-quality-review',action='store_true')
     p.add_argument('--run',action='store_true');p.add_argument('--through',type=int,default=5,choices=range(5,501,5))
     a=p.parse_args();workspace=a.workspace.resolve();out=workspace/'data/runs/kb-extraction-500-v001'
+    session=SessionLimit(a.max_new_requests,a.max_session_tokens)
     manifest=strict_json((out/'manifest.json').read_bytes())
     if sha256(out/'selection.jsonl')!=manifest['selection_sha256']:raise ValueError('Changed selection')
     selection=[strict_json(line) for line in (out/'selection.jsonl').read_text().splitlines()]
@@ -87,14 +91,18 @@ def main():
             'input_blocked':sum(r['status']=='input_blocked' for r in selection),
             'processed':len(summary.get('rows',[])),'post_attempts':checkpoint['post_attempts'],
             'counts':summary.get('counts',{}),'usage':summary.get('reported_usage',{}),
-            'stop_reason':summary.get('stop_reason'),'generation_called':False},ensure_ascii=False,indent=2));return
+            'stop_reason':summary.get('stop_reason'),'pause_reason':summary.get('pause_reason'),
+            'session_safety':summary.get('session_safety'),'quality_gate':quality_gate(summary.get('rows',[])),
+            'generation_called':False},ensure_ascii=False,indent=2));return
     if not a.run:
         print(json.dumps({'prepared':len(selection),'through':a.through,'api_called':False}));return
     ledger=TokenLedger(inside(workspace,manifest['ledger']))
     with (out/'runner.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         checkpoint=strict_json((out/'checkpoint.json').read_bytes())
-        if checkpoint['status'] not in ('prepared','awaiting_source_audit','paused_at_batch_boundary','paused_service_health') and not a.resume_skip_uncertain:
+        resumable=checkpoint['status'] in ('prepared','awaiting_source_audit','paused_at_batch_boundary','paused_service_health')
+        if checkpoint['status']=='paused_quality_review':resumable=a.acknowledge_quality_review
+        if not resumable and not (a.resume_skip_uncertain and checkpoint['status']=='stopped_requires_reconciliation'):
             raise ValueError('Run not resumable automatically; reconcile uncertain requests first')
         summary_path=out/'summary.json'
         summary=strict_json(summary_path.read_bytes()) if summary_path.exists() else {
@@ -118,6 +126,10 @@ def main():
             checkpoint['post_attempts']=sum(r.get('post_attempted',r['status']!='input_blocked') for r in summary['rows'])
             checkpoint['completed_case_ids']=[r['case_id'] for r in summary['rows'] if r['status']!='requesting']
             summary['status']=status;summary['updated_at']=datetime.now(timezone.utc).isoformat()
+            summary['session_safety']={'max_new_requests':session.max_requests,
+                'max_reserved_tokens':session.max_reserved_tokens,'new_requests':session.requests,
+                'reserved_tokens':session.reserved_tokens,'automatic_post_retry':False,
+                'quality_review_acknowledged':a.acknowledge_quality_review}
             summary['budget_after']=ledger.status();summary['counts']=dict(Counter(r['status'] for r in summary['rows']))
             summary['reported_usage']={k:sum(u[k] for r in summary['rows'] for u in r.get('usage',[]))
                 for k in ('prompt_tokens','completion_tokens','total_tokens')}
@@ -137,12 +149,17 @@ def main():
             dump(out/'error-batch.json',{'retry_authorized':False,'rows':[r for r in summary['rows']
                 if r['status']!='technical_pass' or r.get('flags')],'not_sent':500-len(summary['rows'])})
         try:
+            summary.pop('pause_reason',None)
+            if quality_gate(summary['rows'])['blocked'] and not a.acknowledge_quality_review:
+                summary['pause_reason']='recent_output_failure_ratio';save('paused_quality_review');return 2
+            session_rows=[]
             with configured_credentials(workspace,{},'Others/config/xai247.credentials.local.json'):
                 preflight_needed=True;new_requests=0
                 for i,entry in enumerate(selection[:a.through]):
                     cid=entry['case_id']
                     if cid in attempted:continue
-                    if new_requests>=a.max_new_requests:break
+                    if new_requests>=a.max_new_requests:
+                        summary['pause_reason']='session_request_limit';break
                     if (out/'stop-requested.json').exists():
                         save('paused_at_batch_boundary');return 0
                     if i>=5 and not checkpoint['first_batch_audited']:
@@ -163,6 +180,11 @@ def main():
                     if sha256(request_path)!=entry['request_sha256'] or sha256(folder/'source-map.json')!=entry['source_map_sha256']:
                         raise ValueError('Changed input material')
                     request=strict_json(request_path.read_bytes());mapping=strict_json((folder/'source-map.json').read_bytes())
+                    payload={'content':request['content'],'output_format':'json'}
+                    reservation=request_reservation(request['role'],payload,4096)
+                    limit_reason=session.stop_reason(reservation)
+                    if limit_reason:
+                        summary['pause_reason']=limit_reason;break
                     source_path=inside(workspace,entry['source']['uri'])
                     if sha256(source_path)!=entry['source']['sha256']:raise ValueError('Changed source')
                     source=source_path.read_text();response_dir=out/'responses'/cid.replace(':','-')
@@ -177,10 +199,11 @@ def main():
                     row={'case_id':cid,'batch':entry['batch'],'status':'requesting','flags':[],'post_attempted':True}
                     summary['rows'].append(row);save('running');t=time.monotonic()
                     new_requests+=1
+                    session.record(reservation)
                     try:
                         value=BudgetedModel(RawAdapter(client,response_dir),ledger,
                             workspace/'data/runs/kb-autonomous-v001/responses').generate_json(
-                                request['role'],{'content':request['content'],'output_format':'json'})
+                                request['role'],payload)
                     except Exception as exc:
                         row.update(status='request_uncertain',routing='quarantine',error_type=type(exc).__name__)
                         if isinstance(exc,RemoteModelError):row['error_reason']=str(exc)
@@ -209,6 +232,9 @@ def main():
                     attempted.add(cid);save('running')
                     print(json.dumps({'case_id':cid,'status':row['status'],'flags':row['flags'],
                         'tokens':sum(u['total_tokens'] for u in row['usage'])},ensure_ascii=False),flush=True)
+                    session_rows.append(row)
+                    if quality_gate(session_rows if a.acknowledge_quality_review else summary['rows'])['blocked']:
+                        summary['pause_reason']='recent_output_failure_ratio';save('paused_quality_review');return 2
                     if (i+1)%5==0:
                         batch_rows=[r for r in summary['rows'] if r['batch']==entry['batch']]
                         dump(out/'batches'/f"batch-{entry['batch']:03d}.json",{'batch':entry['batch'],

@@ -41,3 +41,16 @@ cho nguồn/nhãn/graph chưa được duyệt. Không gọi API trả phí nế
 phạm vi request và ngân sách được phép. Không đưa token vào log hoặc commit.
 Sau mỗi phần ghi kết quả và kiểm tra thực chạy; điểm cần người dùng duyệt
 nội dung/phạm vi được giữ riêng, không suy ra từ việc duyệt TXT.
+
+## Bàn giao và hai máy
+
+Nguồn code chung ở nhánh office-khang. LaborB đọc resources/labor-b-guide/ và
+có thể phát triển trên labor-b/kb-benchmark-v001. Tên guide-for-laborB.zip là
+ngoại lệ tên file theo yêu cầu bàn giao. Zip chỉ có code/config/prompt; data/key
+private không ở Git. Manifest config/labor-b-data.json pin revision/hash HF.
+
+Extraction laborA/laborB dùng hai tập case ID không giao nhau, hai ledger 30M
+mới, không đặt lại lịch sử cũ. Không chạy cùng một phân công trên hai máy.
+KB/index phát sinh dùng data/kb/labor-a-* hoặc data/kb/labor-b-*; experiments dùng
+data/runs/labor-a-* hoặc data/runs/labor-b-*. Cùng snapshot benchmark đọc chung
+để so sánh; output/checkpoint/credential của mỗi máy độc lập.

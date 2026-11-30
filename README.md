@@ -1,5 +1,18 @@
 # Vietnamese LegalGraphRAG
 
+## Bàn giao laborB
+
+Nhánh nguồn: **office-khang**. Hướng dẫn cài đặt, lấy snapshot HF 5.000 response,
+chạy worker riêng và chuẩn bị sáu pipeline RAG ở
+[resources/labor-b-guide/README.md](resources/labor-b-guide/README.md).
+[guide-for-laborB.zip](guide-for-laborB.zip) chứa source đầy đủ và tài liệu/prompt
+bàn giao; key thật và dữ liệu private được lấy riêng, không ở GitHub/zip.
+Đọc [conventions.md](conventions.md) và [quy ước laborB](resources/labor-b-guide/conventions.md).
+
+Snapshot 5.000 là đầu vào phát triển có lỗi/chưa review, không phải KB production.
+Extraction laborA/laborB có tập mã hồ sơ và ledger riêng; không chạy cùng một
+phân công trên hai máy. Ngân sách mới 30M/máy, 15 request/wave, nghỉ 2 giây sau wave.
+
 ## 1. Giới thiệu
 
 Tái lập hướng LegalGraphRAG cho pháp luật hình sự Việt Nam, ban đầu tập trung

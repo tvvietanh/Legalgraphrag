@@ -1,0 +1,22 @@
+{
+  "schema_version": "vnlegal.rag-plan.v1",
+  "task": "criminal_legal_qa",
+  "benchmark": "data/benchmarks/vilegalexperts-200-v001/prepared-v002",
+  "test_questions": 200,
+  "dev_questions": 40,
+  "corpus": "data/kb/rag-vilegalexperts-200-v002/corpus",
+  "lexical_index": "data/kb/rag-vilegalexperts-200-v002/tfidf-index-v002",
+  "variants": ["vector", "naive-graph", "project-graph", "graph-agent1", "graph-agent2", "graph-agent3", "legalgraphrag"],
+  "top_k": 5,
+  "max_context_chars": 10000,
+  "embedding": {"backend": "ollama", "model_id": "bge-m3", "revision": null, "ready": false},
+  "reasoning_profile": "config/rag-benchmark-model.json",
+  "pilot_token_limit": 2000000,
+  "default_mode": "retrieval",
+  "notes": [
+    "This file documents the experiment plan; CLI flags are explicit and manifests pin effective configuration.",
+    "TF-IDF is a lexical pilot, not the dense baseline. No embedding service or weights are installed automatically.",
+    "Project graph variants require reviewed, corpus-bound graph input; blocked runs have no model score.",
+    "A generation run must use an explicitly chosen shared allocation ledger, not a reset or extra unaccounted budget."
+  ]
+}
