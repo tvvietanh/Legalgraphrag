@@ -95,3 +95,19 @@ model generation or host-network configuration changes.
 `sse_response.py` assembles bounded SSE content and preserves final usage;
 stream interruption, missing usage or inconsistent identity is rejected.
 Streaming transport does not change request fingerprints or authorize a retry.
+
+## Current KB snapshot and handoff (2026-12-01)
+
+Read [BANGIAO.md](../../BANGIAO.md) for current scope and pinned private data.
+`pass_snapshot.py` freezes source/request/raw-response/output/validation in a
+content-addressed store; `kb_final_check.py` and `kb_preparation.py` maintain
+revalidation, pending review and provisional mapping without modifying sources.
+`common_corpus.py`, `law_context.py`, `candidate_kb.py` build the candidate
+corpus and layers. `onnx_embedding.py` provides pinned local BGE caching;
+the dense dev driver is stopped and incomplete at handoff.
+`kb_release.py` packages allowlisted regular files, checks credentials patterns,
+verifies archive and per-file hashes, and restores without paid calls or starting
+workers. Scripts `restore-kb-release.py`, `verify-kb-handoff.py` provide portable
+restore and real-data dev40 reproduction; `restore-bge-model.py` explicitly
+fetches pinned public weights only when invoked. No candidate graph is promoted
+by restoring it; legal review gates remain in effect.

@@ -72,7 +72,7 @@ def regular_files(root,paths):
 
 
 def package_archive(root,paths,destination):
-    root=Path(root).resolve();destination=Path(destination)
+    root=Path(root).resolve();destination=inside(root,destination)
     if destination.exists():raise FileExistsError('Never overwrite a release archive')
     files=regular_files(root,paths);inventory={}
     for name,path in files.items():
@@ -109,6 +109,15 @@ def verify_archive(archive_path,inventory):
     return len(seen)
 
 
+
+def verify_restored(destination,inventory):
+    for name,expected in inventory['files'].items():
+        path=inside(destination,name)
+        if not path.is_file() or path.stat().st_size!=expected['bytes'] or file_digest(path)!=expected['sha256']:
+            raise ValueError('Restored file checksum mismatch: '+name)
+    return len(inventory['files'])
+
+
 def restore(root,config,destination,*,download=False):
     root=Path(root).resolve();config=Path(config);release=read_json(config)
     destination=inside(root,destination)
@@ -121,7 +130,9 @@ def restore(root,config,destination,*,download=False):
         inv=Path(hf_hub_download(release['repo_id'],entry['inventory'],revision=release['revision'],repo_type='dataset'))
         if archive.stat().st_size!=entry['bytes'] or file_digest(archive)!=entry['sha256']:raise ValueError('Downloaded archive changed')
         if file_digest(inv)!=entry['inventory_sha256']:raise ValueError('Downloaded inventory changed')
-        count=verify_archive(archive,read_json(inv));safe_restore(archive,destination)
+        inventory=read_json(inv)
+        count=verify_archive(archive,inventory);safe_restore(archive,destination)
+        verify_restored(destination,inventory)
         results[name]=dict(files=count,sha256=entry['sha256'])
     return dict(repo_id=release['repo_id'],revision=release['revision'],destination=str(destination),results=results,
         extraction_started=False,paid_api_called=False)

@@ -1,0 +1,36 @@
+{
+  "repo_id": "legalgraphrag-teamm/vn-legalgraphrag-data",
+  "revision": "fd8d7a7f07a24ca0f41cb7c5b5adf18bca2dfba9",
+  "prefix": "releases/kb-handoff-20261201-v001",
+  "source_commit": "ae10054aad402ca7c5cb9f27c7388bd1343c6a77",
+  "private": true,
+  "artifacts": {
+    "kb-current": {
+      "path": "releases/kb-handoff-20261201-v001/kb-current.tar.gz",
+      "bytes": 277112784,
+      "sha256": "64403aaaba34f580acf988c1fed3abf13afbfbf5f5c285c5b6fd9fd8b6993fc0",
+      "inventory": "releases/kb-handoff-20261201-v001/kb-current.files.json",
+      "inventory_sha256": "a030c368f1fd74d5c2b9d43686617f1de617598b0b959f5be6edeb7a2071fef2",
+      "files": 43634,
+      "unpacked_bytes": 3340663783
+    },
+    "responses-new-pass": {
+      "path": "releases/kb-handoff-20261201-v001/responses-new-pass.tar.gz",
+      "bytes": 27597015,
+      "sha256": "2d330b41fce7263b8354f8292a572dad48b52bc3a79fb788b0dc7cabe0d5b9eb",
+      "inventory": "releases/kb-handoff-20261201-v001/responses-new-pass.files.json",
+      "inventory_sha256": "6dee6251f0a5774a2904277cea9fa58af05740c31a829222280d68683b9fda15",
+      "files": 8527,
+      "unpacked_bytes": 521481301
+    },
+    "bge-resume": {
+      "path": "releases/kb-handoff-20261201-v001/bge-resume.tar.gz",
+      "bytes": 30236324,
+      "sha256": "175a4e146b751d88667600cc4e04c28cec4d40e68e8e8e80800746f13da8d79c",
+      "inventory": "releases/kb-handoff-20261201-v001/bge-resume.files.json",
+      "inventory_sha256": "1b745f1ce144b42459d3cb371c38e5d79229f546eafe0f41555f96d085860ec4",
+      "files": 2469,
+      "unpacked_bytes": 83617300
+    }
+  }
+}

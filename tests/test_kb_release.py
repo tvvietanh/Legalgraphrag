@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from vnlegal.kb_release import package_archive,verify_archive,regular_files,restore
+from vnlegal.kb_release import package_archive,verify_archive,regular_files,restore,verify_restored
 from vnlegal.rag.storage import read_json
 
 class ReleaseTests(unittest.TestCase):
@@ -18,6 +18,9 @@ class ReleaseTests(unittest.TestCase):
         entry=package_archive(root,['data'],root/'release/a.tar.gz')
         inv=read_json(root/'release/a.files.json');self.assertEqual(entry['files'],1)
         self.assertEqual(verify_archive(root/'release/a.tar.gz',inv),1)
+        self.assertEqual(verify_restored(root,inv),1)
+        (root/'data/a.json').write_text('tampered')
+        with self.assertRaisesRegex(ValueError,'Restored file'):verify_restored(root,inv)
         inv['files']['data/a.json']['sha256']='bad'
         with self.assertRaisesRegex(ValueError,'checksum'):verify_archive(root/'release/a.tar.gz',inv)
         with self.assertRaises(FileExistsError):package_archive(root,['data'],root/'release/a.tar.gz')

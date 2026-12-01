@@ -1,0 +1,20 @@
+{
+  "schema_version": "vnlegal.handoff-experiments.v1",
+  "task": "criminal_legal_qa",
+  "corpus": "data/kb/labor-a-common-corpus-20261201-v002/corpus",
+  "candidate_kb": "data/kb/labor-a-candidate-kb-20261201-v002",
+  "lexical_index": "data/kb/labor-a-candidate-kb-20261201-v002/index",
+  "pending_dense_index": "data/kb/labor-a-bge-m3-int8-index-v001",
+  "benchmark": "data/benchmarks/vilegalexperts-200-v001/prepared-v002",
+  "dev_questions": 40,
+  "test_questions": 200,
+  "variants": ["vector", "naive-graph", "graph-agent1", "graph-agent2", "graph-agent3", "legalgraphrag"],
+  "optional_ablation": "project-graph",
+  "top_k": 5,
+  "max_context_chars": 10000,
+  "generation_authorized_by_handoff": false,
+  "production_ready": false,
+  "project_graph_reviewed": false,
+  "test_split_started": false,
+  "notes": ["Plan only: CLI receives explicit flags; this config is not auto-loaded.", "TF-IDF pilot is not the final dense Vector RAG baseline.", "Hold generation model/revision, source corpus, questions and context policy fixed across six systems; report differing agent calls and costs."]
+}

@@ -1,6 +1,13 @@
 # Vietnamese LegalGraphRAG
 
-## Bàn giao laborB
+## Bàn giao KB hiện hành — 01/12/2026
+
+Đọc [BANGIAO.md](BANGIAO.md) để lấy release HF private được pin:6.451 pass,
+KB ứng viên652hồ sơ+844điều luật, benchmark200test+40dev và cache BGE đang dở.
+Extraction và BGE đã dừng; không khởi động bằng hướng dẫn phân công cũ.
+Lệnh restore, kiểm chứng và prompt cho Codex tiếp quản nằm trong file bàn giao.
+
+## Bàn giao laborB lịch sử — 30/11/2026
 
 Nhánh nguồn: **office-khang**. Hướng dẫn cài đặt, lấy snapshot HF 5.000 response,
 chạy worker riêng và chuẩn bị sáu pipeline RAG ở
@@ -8,6 +15,8 @@ chạy worker riêng và chuẩn bị sáu pipeline RAG ở
 [guide-for-laborB.zip](guide-for-laborB.zip) chứa source đầy đủ và tài liệu/prompt
 bàn giao; key thật và dữ liệu private được lấy riêng, không ở GitHub/zip.
 Đọc [conventions.md](conventions.md) và [quy ước laborB](resources/labor-b-guide/conventions.md).
+
+Các thông số15request/30M dưới đây là phân công lịch sử, không phải lệnh khởi chạy hiện hành.
 
 Snapshot 5.000 là đầu vào phát triển có lỗi/chưa review, không phải KB production.
 Extraction laborA/laborB có tập mã hồ sơ và ledger riêng; không chạy cùng một

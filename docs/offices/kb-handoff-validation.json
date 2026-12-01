@@ -1,0 +1,77 @@
+{
+  "schema_version": "vnlegal.kb-handoff-validation.v1",
+  "hf_repo": "legalgraphrag-teamm/vn-legalgraphrag-data",
+  "hf_revision": "fd8d7a7f07a24ca0f41cb7c5b5adf18bca2dfba9",
+  "archive_and_inventory_checksums_match": true,
+  "restored_file_checksums_match": true,
+  "restored_files": 54630,
+  "artifacts": {
+    "kb-current": {
+      "files": 43634,
+      "sha256": "64403aaaba34f580acf988c1fed3abf13afbfbf5f5c285c5b6fd9fd8b6993fc0"
+    },
+    "responses-new-pass": {
+      "files": 8527,
+      "sha256": "2d330b41fce7263b8354f8292a572dad48b52bc3a79fb788b0dc7cabe0d5b9eb"
+    },
+    "bge-resume": {
+      "files": 2469,
+      "sha256": "175a4e146b751d88667600cc4e04c28cec4d40e68e8e8e80800746f13da8d79c"
+    }
+  },
+  "counts": {
+    "total_pass_cases": 6451,
+    "base_snapshot_cases": 5401,
+    "new_pass_cases": 1050,
+    "current_kb_cases": 652,
+    "user_excluded_cases": [
+      "cbba:334160",
+      "cbba:70512"
+    ],
+    "remaining_for_kb": 5797,
+    "new_snapshot": "data/kb/labor-a-new-pass-snapshot-20261201-v001"
+  },
+  "source_suite": {
+    "tests": 563,
+    "status": "passed",
+    "release_tests_after_final_changes": 4,
+    "release_tests_status": "passed"
+  },
+  "real_data_dev40": {
+    "queries": 40,
+    "records": 80,
+    "verified_context_spans": 400,
+    "metrics_and_rankings_match": true,
+    "graph_counts": {
+      "fact": {
+        "nodes": 11880,
+        "edges": 22637
+      },
+      "rule": {
+        "nodes": 9348,
+        "edges": 8504
+      },
+      "ontology": {
+        "nodes": 12660,
+        "edges": 25897
+      },
+      "merged": {
+        "nodes": 22008,
+        "edges": 34401
+      }
+    },
+    "generation_api_calls": 0
+  },
+  "extraction_status": "operator_stopped",
+  "semantic_status": "operator_stopped",
+  "production_ready": false,
+  "legal_content_review_complete": false,
+  "test200_started": false,
+  "paid_api_called": false,
+  "source_receipts": [
+    "data/receipts/kb-handoff-full-tests-final.log",
+    "data/receipts/kb-handoff-release-tests-final.log",
+    "data/receipts/kb-handoff-hf-restore.log",
+    "data/receipts/kb-handoff-hf-realdata-final.log"
+  ]
+}
