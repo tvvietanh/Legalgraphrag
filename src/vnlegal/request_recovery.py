@@ -53,7 +53,8 @@ def provider_stop_reason(error):
         value=body.get('error',body)
         codes={c.lower() for c in (value.get('code'),value.get('type')) if isinstance(c,str)} if isinstance(value,dict) else set()
         if codes & {'insufficient_quota','insufficient_balance','quota_exhausted','credits_exhausted',
-                'token_balance_exhausted','insufficient_funds','not_enough_tokens','balance_insufficient'}:
+                'token_balance_exhausted','insufficient_funds','not_enough_tokens','balance_insufficient',
+                'pack_exhausted'}:
             return 'provider_budget_exhausted'
     except (ValueError,TypeError,AttributeError):pass
     return None

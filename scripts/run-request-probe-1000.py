@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 import fcntl
 import hashlib
+import heapq
 import importlib.util
 import json
 import math
@@ -47,7 +48,7 @@ def load_inputs(workspace, run_dir):
 
 
 def configuration(args, manifest):
-    return {'model': manifest['model'], 'selection_sha256': manifest['selection_sha256'],
+    config = {'model': manifest['model'], 'selection_sha256': manifest['selection_sha256'],
             'cumulative_target': manifest['cumulative_target'], 'baseline_cases': manifest['baseline_unique_cases'],
             'target_new_cases': manifest['count'], 'wave_size': args.wave_size,
             'delay_between_completed_waves_seconds': args.delay_seconds,
@@ -56,6 +57,91 @@ def configuration(args, manifest):
             'output_cap': common.OUTPUT_CAP, 'max_input_bytes': 50000,
             'stream': True, 'connection_family': 'ipv4', 'automatic_post_retry': False,
             'wave_policy': 'Wait for every request in the wave to finish or fail, then sleep before the next wave.'}
+    mode=getattr(args,'scheduling','waves')
+    if mode not in ('waves','rolling'):raise ValueError('Unknown scheduling mode')
+    if mode=='rolling':
+        config.update(scheduling='rolling',delay_between_completed_waves_seconds=None,
+            delay_after_slot_completion_seconds=args.delay_seconds,
+            wave_policy='Refill each free slot after its delay; honor a global provider cooldown.')
+    return config
+
+
+def rolling(args,workspace,run_dir,manifest,summary,ledger,todo,pool,save,stopped,case_cap_truncated):
+    """Bound in-flight requests and persist each admission before any POST."""
+    free=[(0,slot) for slot in range(args.wave_size)];heapq.heapify(free)
+    futures={};halt=None;cursor=0;cooldown=0
+    def retry_delay(row):
+        failure=row.get('failure_details') or {}
+        retry=failure.get('response_headers',{}).get('retry_after_seconds')
+        return max(0,float(retry)) if retry is not None else (60 if failure.get('http_status')==429 else 0)
+    # Keep cooldowns across restarts, including the old wave scheduler.
+    for row in summary['rows']:
+        if row.get('finished_at'):
+            remaining=retry_delay(row)-(datetime.now(timezone.utc)-datetime.fromisoformat(row['finished_at'])).total_seconds()
+            cooldown=max(cooldown,time.monotonic()+max(0,remaining))
+    while cursor<len(todo) or futures:
+        halt=halt or stopped()
+        if futures:
+            finished,_=wait(futures,timeout=.1,return_when=FIRST_COMPLETED)
+            for future in finished:
+                index,slot,identifier,reservation,dispatch=futures.pop(future)
+                try:summary['rows'][index]=future.result()
+                except Exception as exc:
+                    halt='storage_or_worker_error';summary['fatal_error_type']=type(exc).__name__
+                    summary['fatal_error_details']=error_details(exc,workspace)
+                row=summary['rows'][index]
+                dispatch.update(status='finished' if row['status']!='requesting' else 'interrupted',finished_at=common.utc_now())
+                dispatch['seconds']=(datetime.fromisoformat(dispatch['finished_at'])-datetime.fromisoformat(dispatch['started_at'])).total_seconds()
+                cooldown=max(cooldown,time.monotonic()+retry_delay(row))
+                heapq.heappush(free,(time.monotonic()+args.delay_seconds,slot))
+                halt=halt or row.get('provider_stop_reason')
+                save('running')
+                print(json.dumps({'event':'request_finished','scheduling':'rolling','case_id':row['case_id'],
+                    'status':row['status'],'seconds':row.get('seconds'),
+                    'http_status':(row.get('failure_details') or {}).get('http_status'),
+                    'provider_stop_reason':row.get('provider_stop_reason'),
+                    'in_flight':len(futures),'max_parallel_requests':args.wave_size,
+                    'shared_tokens_remaining':ledger.status()['remaining']},ensure_ascii=False),flush=True)
+        if halt:
+            if futures:continue
+            save(halt);return 2
+        admitted=False;budget_wait=False
+        while cursor<len(todo) and free and max(free[0][0],cooldown)<=time.monotonic():
+            reason=stopped()
+            if reason:halt=reason;break
+            entry=todo[cursor];path=inside(workspace,entry['request'])
+            try:
+                if sha256(path)!=entry['request_sha256']:raise ValueError('Changed request')
+                identifier,_,reservation=common.fingerprint(manifest['model'],common.read(path))
+            except (ValueError,KeyError,OSError):
+                identifier=hashlib.sha256(('invalid-input:'+entry['case_id']).encode()).hexdigest();reservation=0
+            _,snapshot=common.ledger_snapshot(ledger.path);refresh(summary,snapshot)
+            if identifier in snapshot:reservation=0
+            # Submitted workers may not have reserved yet. Count those holds too.
+            outstanding=sum(item[3] for item in futures.values() if item[2] not in snapshot)
+            if (summary['accounted_tokens_new_run']+outstanding+reservation>args.max_accounted_tokens
+                    or ledger.status()['remaining']<outstanding+reservation):
+                budget_wait=True;break
+            _,slot=heapq.heappop(free)
+            number=len(summary['waves'])+1
+            dispatch={'wave':number,'started_at':common.utc_now(),'cases':1,'slot':slot,
+                'max_parallel_requests':args.wave_size,'scheduling':'rolling','status':'running'}
+            summary['waves'].append(dispatch)
+            folder=run_dir/'responses'/identifier;folder.mkdir(parents=True,exist_ok=True)
+            row={'case_id':entry['case_id'],'request_id':identifier,'wave':number,'slot':slot,
+                'status':'requesting','started_at':common.utc_now(),'response_received':False,
+                'post_attempted':False,'usage':[],'artifact_dir':str(folder.relative_to(workspace))}
+            index=len(summary['rows']);summary['rows'].append(row);save('running')
+            future=pool.submit(process_case,entry,row,workspace,run_dir,manifest['model'],ledger,args.timeout)
+            futures[future]=(index,slot,identifier,reservation,dispatch)
+            cursor+=1;admitted=True
+            print(json.dumps({'event':'request_started','scheduling':'rolling','case_id':row['case_id'],
+                'slot':slot,'in_flight':len(futures),'max_parallel_requests':args.wave_size},ensure_ascii=False),flush=True)
+        if budget_wait and not futures:
+            save('budget_exhausted');return 2
+        if not futures and not admitted and cursor<len(todo):time.sleep(.1)
+    save('case_limit_reached' if case_cap_truncated else ('completed' if len(summary['rows'])==manifest['count'] else 'input_exhausted'))
+    return 0 if case_cap_truncated or len(summary['rows'])==manifest['count'] else 2
 
 
 def refresh(summary, snapshot):
@@ -258,10 +344,18 @@ def execute(args):
             return None
         reason=stopped()
         if reason:save(reason);return 2
+        max_new=getattr(args,'max_new_cases',None)
+        if max_new is not None and (type(max_new) is not int or max_new<0):
+            raise ValueError('Nonnegative new-case cap required')
+        if max_new==0:save('case_limit_reached');return 0
         # No credentials loaded for an expired window or a completed run.
         stack.enter_context(configured_credentials(workspace,{},'Others/config/xai247.credentials.local.json'))
         completed_ids={r['case_id'] for r in summary['rows']};todo=[e for e in entries if e['case_id'] not in completed_ids]
+        case_cap_truncated=max_new is not None and max_new<len(todo)
+        if max_new is not None:todo=todo[:max_new]
         pool=stack.enter_context(ThreadPoolExecutor(max_workers=args.wave_size))
+        if getattr(args,'scheduling','waves')=='rolling':
+            return rolling(args,workspace,run_dir,manifest,summary,ledger,todo,pool,save,stopped,case_cap_truncated)
         while todo:
             reason=stopped()
             if reason:save(reason);return 2
@@ -299,7 +393,11 @@ def execute(args):
                         or ledger.status()['remaining']<reserved_for_wave+reservation):
                     budget_stop=True;break
                 reserved_for_wave+=reservation;admitted.append((entry,identifier))
-            if not admitted:save('budget_exhausted');return 2
+            if not admitted:
+                save('budget_exhausted')
+                print(json.dumps({'status':'budget_exhausted','shared_tokens_remaining':ledger.status()['remaining'],
+                    'message':'No request fits remaining token reservation; no POST sent.'}),flush=True)
+                return 2
             number=len(summary['waves'])+1;wave={'wave':number,'started_at':common.utc_now(),'cases':len(admitted),
                 'max_parallel_requests':args.wave_size,'status':'running'}
             summary['waves'].append(wave);pending=[]
@@ -310,6 +408,8 @@ def execute(args):
                     'artifact_dir':str(folder.relative_to(workspace))}
                 index=len(summary['rows']);summary['rows'].append(row);pending.append((entry,row,index))
             save('running')  # Persist every ID before any worker can POST.
+            print(json.dumps({'event':'wave_started','wave':number,'requests':len(admitted),
+                'max_parallel_requests':args.wave_size,'delay_after_completed_wave_seconds':args.delay_seconds},ensure_ascii=False),flush=True)
             futures={pool.submit(process_case,entry,row,workspace,run_dir,manifest['model'],ledger,args.timeout):index for entry,row,index in pending}
             fatal=False
             while futures:
@@ -325,7 +425,10 @@ def execute(args):
                     row=summary['rows'][index]
                     print(json.dumps({'wave':number,'case_id':row['case_id'],'status':row['status'],
                         'new_cases_finished':summary['processed_new_cases'],'cumulative_cases':summary['cumulative_cases_recorded'],
-                        'responses_received_new_run':summary['responses_received_new_run'],'seconds':row.get('seconds')},ensure_ascii=False),flush=True)
+                        'responses_received_new_run':summary['responses_received_new_run'],'seconds':row.get('seconds'),
+                        'http_status':(row.get('failure_details') or {}).get('http_status'),
+                        'error_type':row.get('error_type'),'provider_stop_reason':row.get('provider_stop_reason'),
+                        'shared_tokens_remaining':limit-sum(r['charged'] for r in snapshot.values())},ensure_ascii=False),flush=True)
             wave.update(status='finished' if not fatal else 'interrupted',finished_at=common.utc_now())
             wave['seconds']=(datetime.fromisoformat(wave['finished_at'])-datetime.fromisoformat(wave['started_at'])).total_seconds()
             save('running');todo=todo[len(admitted):]
@@ -335,6 +438,7 @@ def execute(args):
             if len(summary['rows'])>=manifest['count']:save('completed');return 0
             # Settlement may free space after a smaller admitted wave; recheck
             # before the next one rather than stopping on the old reservation.
+        if case_cap_truncated:save('case_limit_reached');return 0
         save('completed' if len(summary['rows'])==manifest['count'] else 'input_exhausted');return 0 if summary['status']=='completed' else 2
 
 
@@ -342,7 +446,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace',type=Path,required=True)
     parser.add_argument('--output-dir',default='data/runs/request-probe-1000-v002')
-    parser.add_argument('--wave-size',type=int,default=5,choices=range(1,16))
+    parser.add_argument('--wave-size',type=int,default=5,choices=range(1,21))
+    parser.add_argument('--scheduling',choices=('waves','rolling'),default='waves')
     parser.add_argument('--delay-seconds',type=float,default=2)
     parser.add_argument('--timeout',type=float,default=300)
     parser.add_argument('--max-accounted-tokens',type=int,default=3500000)

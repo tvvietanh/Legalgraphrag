@@ -85,6 +85,35 @@ class DistributedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.root, CODE, self.root / 'data/second', assignment_id='fixture-v002', base_url='https://example.invalid/v1')
 
+    def test_portable_worker_honors_sealed_concurrency_without_resetting_budget(self):
+        self.fixture()
+        out = self.root / 'data/export'
+        build(self.root, CODE, out, assignment_id='fixture-v001', base_url='https://example.invalid/v1')
+        package = out / 'labor-a'
+        config_path, assignment_path = package / 'config/worker.json', package / 'assignment.json'
+        config, assignment = read(config_path), read(assignment_path)
+        ledger = TokenLedger(package / 'data/runs/kb-autonomous-v001/token-ledger.sqlite3', 30000000)
+        ledger.reserve('preserved-response', 'fixture', 100)
+        ledger.settle('preserved-response', dict(prompt_tokens=10, completion_tokens=10, total_tokens=20), success=True)
+        config['wave_size'] = 20
+        save(config_path, config)
+        assignment['files']['config/worker.json'] = file_sha(config_path)
+        save(assignment_path, assignment)
+        result = subprocess.run([sys.executable, str(package / 'worker.py'), 'status'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = json.loads(result.stdout)
+        self.assertEqual(status['plan']['max_parallel_requests'], 20)
+        self.assertEqual(status['plan']['shared_accounted_tokens'], 20)
+        self.assertEqual(status['plan']['shared_token_limit'], 30000000)
+        # Re-pinning config alone is insufficient to silently raise an allocation.
+        config['token_limit'] = 50000000
+        save(config_path, config)
+        assignment['files']['config/worker.json'] = file_sha(config_path)
+        save(assignment_path, assignment)
+        denied = subprocess.run([sys.executable, str(package / 'worker.py'), 'status'], capture_output=True, text=True)
+        self.assertEqual(denied.returncode, 2)
+        self.assertEqual(ledger.status()['accounted_tokens'], 20)
+
     def test_export_requires_old_driver_stopped(self):
         self.fixture()
         save(self.root / 'data/runs/request-corpus-v001/state.json', dict(status='running', jobs=[]))

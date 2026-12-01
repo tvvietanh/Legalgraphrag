@@ -49,6 +49,15 @@ stays unchanged. Short spans still require semantic review.
 
 ## Constraints
 
+`prepare-fact-review.py` reads a local response-audit inventory, verifies source
+and output hashes, and calls `extraction_batch.quality()` before selecting a
+deterministic purposive sample. It writes an offline HTML review, Markdown and
+JSON decision templates, a selection file and a hash manifest to a new local
+directory. The HTML exports reviewer decisions without changing the corpus.
+It makes no model calls and is not invoked by the runtime agent pipeline.
+See the [first-ten review instructions](../drafts/p5-graph/fact-review-first10-v001.md)
+for input paths, command and review limits.
+
 Use an editable source checkout: law_schema resolves schema files relative to
 the repository. Standalone wheel resource packaging is not validated. All three
 KB layers still require their separate content-review and integration gates.

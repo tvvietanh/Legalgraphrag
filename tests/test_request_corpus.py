@@ -57,6 +57,30 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(self.ledger.status()['limit'],before)
         self.assertEqual(self.run_driver(),0)
         self.assertEqual(fixtures.fixture.FakeClient.calls,2)
+    def test_case_limit_includes_existing_scope_history(self):
+        self.args.max_cases=3
+        self.assertEqual(self.run_driver(),0)
+        self.assertEqual(fixtures.fixture.FakeClient.calls,1)
+        state=corpus.common.read(self.corpus_base/'state.json')
+        self.assertEqual(state['status'],'case_limit_reached')
+        plan,_=corpus.coverage(self.args)
+        self.assertEqual(plan['cases_previously_recorded'],3)
+        self.assertEqual(plan['cases_remaining_until_limit'],0)
+        self.assertEqual(self.run_driver(),0)
+        self.assertEqual(fixtures.fixture.FakeClient.calls,1)
+    def test_rolling_policy_is_pinned_across_chunks_and_resume(self):
+        self.args.scheduling='rolling'
+        self.assertEqual(self.run_driver(),0)
+        state=corpus.common.read(self.corpus_base/'state.json')
+        self.assertEqual(state['configuration']['scheduling'],'rolling')
+        for job in state['jobs']:
+            p=self.workspace/job['path']/'summary.json'
+            if p.exists():self.assertEqual(corpus.common.read(p)['configuration']['scheduling'],'rolling')
+        self.args.scheduling=None
+        self.assertEqual(self.run_driver(),0)
+        self.assertEqual(fixtures.fixture.FakeClient.calls,2)
+        result,_=corpus.coverage(self.args)
+        self.assertEqual(result['scheduling'],'rolling')
     def test_budget_exhaustion_never_creates_a_new_chunk(self):
         self.ledger.reserve('held','fixture',10000000);self.ledger.settle('held')
         self.assertEqual(self.run_driver(),2)
@@ -141,12 +165,12 @@ class CorpusTests(unittest.TestCase):
         job=self.workspace/state['jobs'][0]['path'];summary=corpus.common.read(job/'summary.json')
         summary['status']='operator_stopped';self.write(job/'summary.json',summary)
         original_rows=summary['rows'];calls=fixtures.fixture.FakeClient.calls
-        self.args.action='set-concurrency';self.args.wave_size=15
+        self.args.action='set-concurrency';self.args.wave_size=20
         with contextlib.redirect_stdout(io.StringIO()):self.assertEqual(corpus.execute(self.args),0)
         changed=corpus.common.read(job/'summary.json');state=corpus.common.read(self.corpus_base/'state.json')
         self.assertEqual(changed['rows'],original_rows)
-        self.assertEqual(changed['configuration']['wave_size'],15)
-        self.assertEqual(state['configuration']['wave_size'],15)
+        self.assertEqual(changed['configuration']['wave_size'],20)
+        self.assertEqual(state['configuration']['wave_size'],20)
         self.assertEqual(state['status'],'ready_to_resume')
         backups=list((self.workspace/'data/backups/concurrency').glob('*/job-summary.json'))
         self.assertEqual(len(backups),1)

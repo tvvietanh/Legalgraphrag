@@ -50,7 +50,10 @@ def build_index(corpus, output, *, embedding=None):
         data.update(backend='tfidf', model_id='vnlegal.tfidf-unicode-words', revision='1',
                     idf=idf, postings=dict(postings), scientific_status='lexical_diagnostic')
     else:
-        vectors = [unit(embedding.embed(c['text'])) for c in chunks]
+        many=getattr(embedding,'embed_many',None)
+        encoded=many([c['text'] for c in chunks]) if many else [embedding.embed(c['text']) for c in chunks]
+        if len(encoded)!=len(chunks):raise ValueError('Embedding count differs from chunks')
+        vectors = [unit(v) for v in encoded]
         if len({len(v) for v in vectors}) != 1:
             raise ValueError('Embedding dimensions changed')
         data.update(backend='dense', model_id=embedding.model_id, revision=embedding.revision,
@@ -109,6 +112,12 @@ class Retriever:
                 (embedding.model_id, embedding.revision) != (self.data['model_id'], self.data['revision'])):
             raise ValueError('Query embedding must match the indexed model/revision')
         self.embedding = embedding
+        self.dense_matrix = None
+        if self.data['backend']=='dense':
+            try:
+                import numpy as np
+                self.dense_matrix=np.asarray(self.data['vectors'],dtype=np.float64)
+            except ImportError:pass
         self.chunk_by_id = {c['chunk_id']: c for c in self.chunks}
         self.sources = {d['source_id']: d for d in self.documents}
 
@@ -122,7 +131,11 @@ class Retriever:
                 for i, value in self.data['postings'][t]:
                     scores[i] += weight / norm * value
         else:
-            query = unit(self.embedding.embed(question))
+            query = unit(getattr(self.embedding,'embed_query',self.embedding.embed)(question))
+            if self.dense_matrix is not None:
+                if self.dense_matrix.shape[1]!=len(query):raise ValueError('Query embedding dimensions changed')
+                values=self.dense_matrix @ query
+                return dict(enumerate(float(x) for x in values))
             for i, vector in enumerate(self.data['vectors']):
                 if len(vector) != len(query):
                     raise ValueError('Query embedding dimensions changed')

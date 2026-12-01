@@ -31,6 +31,16 @@ bash run.sh plan
 bash run.sh run
 ```
 
+Để xem status trước/sau, tiến độ và mã HTTP lỗi trực tiếp, đồng thời lưu log:
+
+```bash
+bash run-live.sh
+```
+
+Số request đồng thời đọc từ cấu hình đã pin. Nếu có `max_cases`, worker dừng
+ở số hồ sơ đã ghi nhận đó, gồm cả lịch sử của chính worker và các lượt lỗi;
+đầu vào bị chặn không tính vào số này. Hạn mức token vẫn có thể làm dừng sớm.
+
 Chạy lệnh status trong terminal khác:
 
 ```bash

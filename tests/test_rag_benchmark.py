@@ -139,6 +139,36 @@ class RagTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.retrieve('alpha')
 
+    def test_dense_batch_encoding_and_query_role_are_used(self):
+        class BatchEmbedding(FakeEmbedding):
+            def __init__(self):self.batches=0;self.queries=0
+            def embed_many(self,texts):
+                self.batches+=1;return [self.embed(text) for text in texts]
+            def embed_query(self,text):
+                self.queries+=1;return self.embed(text)
+        e=BatchEmbedding();r=self.retriever(e)
+        r.retrieve('alpha');r.retrieve('alpha',graph=True)
+        self.assertEqual(e.batches,1);self.assertEqual(e.queries,2)
+
+    def test_dense_numpy_scores_match_scalar_cosine(self):
+        r=self.retriever(FakeEmbedding())
+        fast=r.retrieve('alpha')
+        r.dense_matrix=None
+        slow=r.retrieve('alpha')
+        self.assertEqual([c['chunk_id'] for c in fast],[c['chunk_id'] for c in slow])
+        for a,b in zip(fast,slow):self.assertAlmostEqual(a['score'],b['score'],places=12)
+
+    def test_operator_stop_preserves_results_and_can_resume(self):
+        r,b=self.retriever(),self.benchmark();out=self.root/'stoppable';stop=self.root/'stop.json'
+        write_json(stop,{'reason':'fixture'})
+        first=run(r,b,out,variants=['vector'],stop_file=stop)
+        self.assertEqual(first['stop_reason'],'operator_stopped')
+        self.assertEqual(len(list((out/'results').glob('*.json'))),0)
+        stop.rename(self.root/'resumed-stop.json')
+        second=run(r,b,out,variants=['vector'],stop_file=stop)
+        self.assertEqual(second['status'],'finished')
+        self.assertEqual(len(list((out/'results').glob('*.json'))),1)
+
     def test_pack_whole_spans(self):
         r = self.retriever()
         self.assertEqual(pack_context(r.chunks, 1), [])
@@ -253,14 +283,31 @@ class RagTests(unittest.TestCase):
             prepare(source, self.root / 'bad', count=1, dev_count=0)
         units = self.root / 'legal-units.json'
         write_json(units, [dict(type='article', document_id='fixture', article='1',
-                               text='Văn bản luật giả lập đầy đủ.', unit_id='fixture:article:1', snapshot_id='fixture:snapshot')])
+                               text='Văn bản luật giả lập đầy đủ.\n', unit_id='fixture:article:1', snapshot_id='fixture:snapshot'),
+                          dict(type='clause', document_id='fixture', article='1',
+                               text='1. Nội dung khoản phải đi vào corpus.', unit_id='fixture:article:1:clause:1',
+                               snapshot_id='fixture:snapshot', parent_id='fixture:article:1', order=0)])
         out = self.root / 'good'
         prepare(source, out, count=1, dev_count=0, legal_units=units)
         self.assertIn('Văn bản luật giả lập đầy đủ.', (out / 'documents.jsonl').read_text())
+        self.assertIn('Nội dung khoản phải đi vào corpus.', (out / 'documents.jsonl').read_text())
         self.assertNotIn('context_123.json', (out / 'documents.jsonl').read_text())
         _, qs = load_benchmark(out)
         self.assertEqual(qs[0]['gold_source_ids'], ['compact:fixture:article:1'])
         self.assertEqual(qs[0]['qrel_level'], 'article')
+
+    def test_document_qrels_keep_distinct_case_sources_in_rank(self):
+        from vnlegal.rag.experiment import evaluation_sources
+        docs=[dict(source_id='case:'+c,text='Case '+c,kind='case',case_id=c,
+                   matter_group_id='group:'+c,verified=False) for c in ('a','b','c')]
+        docs.append(dict(source_id='law:gold',document_id='Law1',text='Law source',kind='law',verified=False))
+        corpus=self.corpus(docs);index=self.root/'index';build_index(corpus,index)
+        r=Retriever(corpus,index)
+        ranked=evaluation_sources({'qrel_level':'document'},['case:a','case:b','case:c','law:gold'],r)
+        self.assertEqual(ranked,['case:a','case:b','case:c','document:law1'])
+        scores=retrieval_scores(ranked,['document:law1'])
+        self.assertEqual(scores['recall@3'],0)
+        self.assertEqual(scores['mrr'],.25)
 
     def test_document_qrels_are_scored_separately(self):
         from vnlegal.rag.experiment import evaluation_sources

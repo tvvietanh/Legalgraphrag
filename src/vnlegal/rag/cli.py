@@ -43,6 +43,9 @@ def main(argv=None):
     i.add_argument('--output', required=True)
     i.add_argument('--embedding-model')
     i.add_argument('--embedding-revision')
+    i.add_argument('--onnx-model',help='Pinned local ONNX model directory; never downloads automatically')
+    i.add_argument('--embedding-cache',default='data/embeddings/bge-m3-local')
+    i.add_argument('--embedding-workers',type=int,default=4)
     g = sub.add_parser('bind-project-graph')
     g.add_argument('--graph', required=True)
     g.add_argument('--corpus', required=True)
@@ -61,6 +64,9 @@ def main(argv=None):
         a.add_argument('--max-context-chars', type=int, default=10000)
         a.add_argument('--embedding-model')
         a.add_argument('--embedding-revision')
+        a.add_argument('--onnx-model')
+        a.add_argument('--embedding-cache',default='data/embeddings/bge-m3-local')
+        a.add_argument('--embedding-workers',type=int,default=4)
         a.add_argument('--remote-model-config')
         a.add_argument('--credentials-file')
         a.add_argument('--allow-paid-api', action='store_true')
@@ -82,6 +88,10 @@ def main(argv=None):
     root = args.workspace.resolve()
     path = lambda value: inside(root, value)
     def embedding():
+        if args.onnx_model:
+            if args.embedding_model or args.embedding_revision:raise ValueError('Choose ONNX or Ollama embedding settings')
+            from ..onnx_embedding import OnnxBgeEmbedding
+            return OnnxBgeEmbedding(path(args.onnx_model),path(args.embedding_cache),workers=args.embedding_workers)
         model, revision = args.embedding_model, args.embedding_revision
         if bool(model) != bool(revision):
             raise ValueError('Both embedding model and pinned revision are required')

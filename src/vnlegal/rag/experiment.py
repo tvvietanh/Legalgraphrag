@@ -70,7 +70,8 @@ def plan(retriever, benchmark_path, *, split='test', variants=VARIANTS, graph=No
         qrel_sources_missing=len(missing), qrel_source_coverage=1 - len(missing) / max(1, len({sid for q in queries for sid in q['gold_source_ids']})),
         readiness={v: (issues if v not in ('vector', 'naive-graph') else []) for v in variants},
         scientific_status='lexical_pilot' if retriever.data['backend'] == 'tfidf' else 'dense_pilot',
-        task='legal_qa; existing Adjudicator is LJP-oriented and its structured trace is preserved')
+        task='legal_qa; existing Adjudicator is LJP-oriented and its structured trace is preserved',
+        retrieval_metrics_version='2-document-ranks-preserve-case-sources')
     identity['experiment_id'] = digest(identity)
     return identity, queries
 
@@ -176,7 +177,10 @@ def execute_question(q, variant, retriever, *, model=None, graph=None,
 
 def evaluation_sources(q, ranked, retriever):
     if q.get('qrel_level') == 'document':
-        return list(dict.fromkeys('document:' + normalized(retriever.sources[sid].get('document_id')) for sid in ranked))
+        # Case sources have no law document_id. Keep each irrelevant source in
+        # its ranked position rather than collapsing all of them to document:.
+        return list(dict.fromkeys(('document:' + normalized(retriever.sources[sid]['document_id'])
+            if retriever.sources[sid].get('document_id') else sid) for sid in ranked))
     return ranked
 
 
@@ -194,7 +198,7 @@ def run_lock(output):
 
 
 def run(retriever, benchmark, output, *, model=None, graph=None, embedding=None,
-        split='test', variants=VARIANTS, mode='retrieval', top_k=5, max_context_chars=10000):
+        split='test', variants=VARIANTS, mode='retrieval', top_k=5, max_context_chars=10000,stop_file=None):
     identity = getattr(model, 'identity', dict(model_id=model.model_id, revision=model.revision)) if model else None
     manifest, queries = plan(retriever, benchmark, split=split, variants=variants, graph=graph,
         model_identity=identity, mode=mode, top_k=top_k, max_context_chars=max_context_chars)
@@ -212,6 +216,8 @@ def run(retriever, benchmark, output, *, model=None, graph=None, embedding=None,
         stop = None
         for variant in variants:
             for q in queries:
+                if stop_file is not None and Path(stop_file).exists():
+                    stop='operator_stopped';break
                 key = digest([manifest['experiment_id'], variant, q['query_id']])
                 target = directory / (key + '.json')
                 if target.exists():

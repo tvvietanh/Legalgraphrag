@@ -44,6 +44,12 @@ Không tự tải mô hình, gọi API trả phí hoặc tải dữ liệu khi m
 Luồng: nguồn → TXT chuẩn hóa → JSON → enrichment/review → graph → agent.
 Code hiện hữu chưa chứng minh KB ba tầng đã hoàn chỉnh.
 
+Kiểm tra local ngày 01/12/2026: [response, graph thử và agents](docs/drafts/p5-graph/graph-readiness-v001.md).
+Đã kiểm lại 5.137 JSON response, dựng Fact sandbox 374 hồ sơ; chưa phải KB production.
+
+Bộ [review Fact 10 hồ sơ đầu tiên](docs/drafts/p5-graph/fact-review-first10-v001.md)
+đã chuẩn bị offline, kèm dẫn chứng và biểu mẫu; đang chờ review nội dung.
+
 ## 4. Cấu trúc source code
 
 - `docs/offices/`: thiết kế đã thống nhất, tiếng Anh.

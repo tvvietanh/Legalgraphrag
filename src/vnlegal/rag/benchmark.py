@@ -79,7 +79,8 @@ def prepare(source, output, *, count=200, dev_count=40, seed=20261130, legal_uni
     documents, eligible, excluded = {}, [], Counter()
     article_map, document_ids = {}, set()
     if legal_units is not None:
-        for u in read_json(legal_units):
+        from ..law_context import joined_articles
+        for u in joined_articles(read_json(legal_units)):
             if u.get('type') != 'article' or not isinstance(u.get('text'), str) or not u['text'].strip():
                 continue
             sid = 'compact:' + u['unit_id']

@@ -70,8 +70,16 @@ def main():
     base = ROOT / 'data/runs/request-corpus-v001'
     config = read(ROOT / 'config/worker.json')
     ledger_path = ROOT / 'data/runs/kb-autonomous-v001/token-ledger.sqlite3'
-    if config['token_limit'] != 30000000 or config['wave_size'] != 15 or config['delay_seconds'] != 2:
+    assigned_limit = assignment.get('effective_token_limit', assignment['fresh_token_limit'])
+    if (type(config['token_limit']) is not int or config['token_limit'] != assigned_limit
+            or type(config['wave_size']) is not int or not 1 <= config['wave_size'] <= 20
+            or config['delay_seconds'] != 2):
         raise ValueError('Worker allocation/settings changed; create an explicit new allocation')
+    maximum=config.get('max_cases')
+    scheduling=config.get('scheduling','waves')
+    if scheduling not in ('waves','rolling'):raise ValueError('Invalid scheduling policy')
+    if maximum is not None and (type(maximum) is not int or maximum<1 or maximum>assignment['assigned_cases']):
+        raise ValueError('Invalid worker case limit')
     if args.action == 'verify':
         print(json.dumps({'verified': True, 'worker': assignment['worker'],
                           'assigned_cases': assignment['assigned_cases'], 'api_called': False}, indent=2))
@@ -108,7 +116,7 @@ def main():
     if args.action == 'stop':
         save(base / 'stop-requested.json', {'reason': 'portable_worker_operator_stop',
              'requested_at': datetime.now(timezone.utc).isoformat()})
-        print('Stop requested. Current wave will finish before exit.')
+        print('Stop requested. Current in-flight requests will finish before exit.')
         return 0
     if args.action == 'export-results':
         if driver.lock_active(base / 'driver.lock'):
@@ -136,7 +144,7 @@ def main():
             marker.rename(base / ('resumed-stop-' + stamp + '.json'))
     action = 'plan' if args.action == 'plan' else args.action
     ns = argparse.Namespace(workspace=ROOT, name='request-corpus-v001', chunk_size=500,
-                            wave_size=15, total_token_limit=None, action=action)
+                            wave_size=config['wave_size'], scheduling=scheduling, max_cases=maximum, total_token_limit=None, action=action)
     return driver.execute(ns)
 
 

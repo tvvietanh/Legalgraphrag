@@ -85,9 +85,13 @@ def configured_wave_size(args,state=None):
     return 5
 
 
+def configured_scheduling(args,state=None):
+    return getattr(args,'scheduling',None) or (state or {}).get('configuration',{}).get('scheduling','waves')
+
+
 def set_concurrency(args):
     size=getattr(args,'wave_size',None)
-    if type(size) is not int or not 1<=size<=15:raise ValueError('Explicit --wave-size1..15 required')
+    if type(size) is not int or not 1<=size<=20:raise ValueError('Explicit --wave-size1..20 required')
     workspace=args.workspace.resolve();base=paths(workspace,args.name);state_path=base/'state.json'
     with ExitStack() as stack:
         for path in (base/'driver.lock',workspace/'data/runs/kb-extraction-500-v001/runner.lock'):
@@ -228,12 +232,21 @@ def coverage(args,state=None):
         'shared_tokens_remaining':limit-sum(r['charged'] for r in ledger.values()),
         'chunk_size':args.chunk_size,'max_parallel_requests':configured_wave_size(args,state),'seconds_between_completed_waves':2,
         'automatic_post_retry':False,'model_api_called_by_plan':False}
+    if configured_scheduling(args,state)=='rolling':
+        result.update(scheduling='rolling',seconds_between_completed_waves=None,seconds_after_each_slot_completion=2)
     assert len(done)+len(blocked)+len(remaining)==len(identifiers)
+    maximum=getattr(args,'max_cases',None)
+    if maximum is not None:
+        if type(maximum) is not int or maximum<1:raise ValueError('Positive maximum case count required')
+        result.update(case_limit=maximum,cases_remaining_until_limit=max(0,maximum-len(done)))
     return result,remaining
 
 
 def execute(args,release_factory=prep.CompactRelease,prepare_fn=prep.prepare,run_fn=runner.execute):
     workspace=args.workspace.resolve();base=paths(workspace,args.name)
+    case_limit=getattr(args,'max_cases',None)
+    if case_limit is not None and (type(case_limit) is not int or case_limit<1):
+        raise ValueError('Positive maximum case count required')
     if args.action=='diagnose':return diagnose(args)
     if args.action=='set-budget':return set_budget(args)
     if args.action=='set-concurrency':return set_concurrency(args)
@@ -247,6 +260,9 @@ def execute(args,release_factory=prep.CompactRelease,prepare_fn=prep.prepare,run
         'configuration':{'chunk_size':args.chunk_size,'timeout':300,'wave_size':configured_wave_size(args),'delay_seconds':2,'budget_per_chunk':10000000}}
     wave_size=configured_wave_size(args,state)
     expected={'chunk_size':args.chunk_size,'timeout':300,'wave_size':wave_size,'delay_seconds':2,'budget_per_chunk':10000000}
+    scheduling=configured_scheduling(args,state)
+    if scheduling=='rolling':expected['scheduling']='rolling'
+    if not state_path.exists() and scheduling=='rolling':state['configuration']['scheduling']='rolling'
     if state['configuration']!=expected:raise ValueError('Resume using the original chunk size')
     if args.action in ('plan','status'):
         result,_=coverage(args,state)
@@ -271,10 +287,13 @@ def execute(args,release_factory=prep.CompactRelease,prepare_fn=prep.prepare,run
         state=common.read(state_path) if state_path.exists() else state
         if state['configuration']!=expected:raise ValueError('Configuration changed')
         def save(status):
+            if case_limit is not None:state['runtime_case_limit']=case_limit
             state['status']=status;state['updated_at']=common.utc_now();common.dump(state_path,state)
         while True:
             if (base/'stop-requested.json').exists():save('operator_stopped');return 2
             plan,pending=coverage(args,state)
+            if case_limit is not None and plan['cases_previously_recorded']>=case_limit:
+                save('case_limit_reached');return 0
             current=state['jobs'][-1] if state['jobs'] and state['jobs'][-1]['status'] not in ('completed','abandoned_preparation') else None
             if current is None and not pending:
                 save('completed_ready_scope' if plan['input_blocked_pending_later_work'] else 'completed_scope')
@@ -284,7 +303,8 @@ def execute(args,release_factory=prep.CompactRelease,prepare_fn=prep.prepare,run
                 number=len(state['jobs'])+1;job_dir=paths(workspace,args.name+'-job-'+str(number).zfill(5))
                 if job_dir.exists():raise FileExistsError('Unexpected existing job directory; do not overwrite')
                 job_dir.mkdir();case_file=job_dir/'case-list.txt'
-                with case_file.open('x') as f:f.write('\n'.join(pending[:args.chunk_size])+'\n')
+                size=args.chunk_size if case_limit is None else min(args.chunk_size,case_limit-plan['cases_previously_recorded'])
+                with case_file.open('x') as f:f.write('\n'.join(pending[:size])+'\n')
                 current={'number':number,'path':str(job_dir.relative_to(workspace)),'status':'preparing',
                     'case_list':str(case_file.relative_to(workspace)),'case_list_sha256':prep.file_sha(case_file)}
                 state['jobs'].append(current);save('preparing')
@@ -304,12 +324,16 @@ def execute(args,release_factory=prep.CompactRelease,prepare_fn=prep.prepare,run
             wave_args=argparse.Namespace(workspace=workspace,output_dir=current['path'],wave_size=wave_size,delay_seconds=2,
                 timeout=300,max_accounted_tokens=10000000,stop_new_at='',run=True,status=False,
                 external_stop_file=str((base/'stop-requested.json').relative_to(workspace)))
+            wave_args.scheduling=scheduling
+            if case_limit is not None:
+                wave_args.max_new_cases=max(0,case_limit-plan['cases_previously_recorded'])
             current['status']='running';save('running')
             code=run_fn(wave_args)
             summary_path=job_dir/'summary.json'
             summary=common.read(summary_path) if summary_path.exists() else {}
             current['status']=summary.get('status','worker_stopped')
             if code!=0:save(current['status']);return code
+            if current['status']=='case_limit_reached':save('case_limit_reached');return 0
             current['status']='completed';save('running')
             # Next chunk is prepared only after the current one completes. All
             # prior outcomes are re-read, so a completed/uncertain case is skipped.
@@ -321,7 +345,9 @@ def main():
     parser.add_argument('--workspace',type=Path,required=True)
     parser.add_argument('--name',default='request-corpus-v001')
     parser.add_argument('--chunk-size',type=int,default=500,choices=range(1,1001))
-    parser.add_argument('--wave-size',type=int,choices=range(1,16),help='Default: reuse stored concurrency; set-concurrency changes an existing stopped run')
+    parser.add_argument('--wave-size',type=int,choices=range(1,21),help='Default: reuse stored concurrency; set-concurrency changes an existing stopped run')
+    parser.add_argument('--scheduling',choices=('waves','rolling'),help='Reuse the pinned scheduling policy by default')
+    parser.add_argument('--max-cases',type=int,help='Stop at this many unique recorded cases in this worker scope, including previous attempts')
     parser.add_argument('--total-token-limit',type=int,help='Only set-budget: explicit cumulative local cap; never a top-up/reset')
     args=parser.parse_args()
     try:return execute(args)

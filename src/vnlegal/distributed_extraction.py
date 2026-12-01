@@ -79,7 +79,7 @@ def _copy_code(code, output):
     target = output / 'prompts/features-context-ab.md'
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(code / 'prompts/features-context-ab.md', target)
-    for name in ('worker.py', 'run.sh', 'README.md'):
+    for name in ('worker.py', 'run.sh', 'run-live.sh', 'README.md'):
         shutil.copyfile(code / 'resources/distributed-worker' / name, output / name)
     (output / 'requirements.txt').write_text('jsonschema>=4.18,<5\n')
     (output / '.gitignore').write_text('/data/\n/Others/\n/.venv/\n*.tar.gz\n__pycache__/\n')

@@ -46,6 +46,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertIsNone(provider_stop_reason({'status':429,'body_redacted':'{"error":{"code":"rate_limit_exceeded"}}'}))
         self.assertIsNone(provider_stop_reason({'status':502,'body_redacted':'error code:502'}))
         self.assertEqual(provider_stop_reason({'status':429,'body_redacted':'{"error":{"code":"insufficient_quota"}}'}),'provider_budget_exhausted')
+        self.assertEqual(provider_stop_reason({'status':429,'body_redacted':'{"error":{"code":"pack_exhausted"}}'}),'provider_budget_exhausted')
+        self.assertIsNone(provider_stop_reason({'status':429,'body_redacted':'{"error":{"code":"too_many_concurrent"}}'}))
         self.assertEqual(provider_stop_reason({'status':401}),'provider_authentication_required')
         self.assertEqual(provider_stop_reason({'status':402}),'provider_payment_required')
     def test_limit_change_preserves_history_holds_and_duplicate_guard(self):

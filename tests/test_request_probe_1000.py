@@ -42,6 +42,99 @@ class WaveTests(unittest.TestCase):
             code=probe.execute(self.args(**overrides))
         return code,credentials.call_count
     def summary(self):return probe.common.read(self.run_dir/'summary.json')
+    def test_rolling_refills_before_slowest_request_finishes_and_resumes_without_duplicates(self):
+        from datetime import datetime
+        release=threading.Event();mutex=threading.Lock();active=0;maximum=0
+        original=probe.process_case
+        def process(entry,*args):
+            nonlocal active,maximum
+            with mutex:active+=1;maximum=max(maximum,active)
+            try:
+                if entry['case_id']=='fixture:0':
+                    if not release.wait(3):raise AssertionError('Slot was not refilled while slow request ran')
+                if entry['case_id']=='fixture:2':release.set()
+                return original(entry,*args)
+            finally:
+                with mutex:active-=1
+        with patch.object(probe,'process_case',process):
+            code,_=self.run_probe(scheduling='rolling',wave_size=2,delay_seconds=.02)
+        self.assertEqual(code,0);self.assertLessEqual(maximum,2)
+        rows=self.summary()['rows'];self.assertEqual(len(rows),6)
+        self.assertLess(datetime.fromisoformat(rows[2]['started_at']),datetime.fromisoformat(rows[0]['finished_at']))
+        self.assertGreaterEqual((datetime.fromisoformat(rows[2]['started_at'])-datetime.fromisoformat(rows[1]['finished_at'])).total_seconds(),.019)
+        calls=fixture.FakeClient.calls
+        self.run_probe(scheduling='rolling',wave_size=2,delay_seconds=.02)
+        self.assertEqual(fixture.FakeClient.calls,calls)
+
+    def test_rolling_honors_retry_after_before_refilling(self):
+        from datetime import datetime
+        original=fixture.FakeClient.generate_raw;first=True
+        def generate(client,*args):
+            nonlocal first
+            if first:
+                first=False;fixture.FakeClient.calls+=1;client.calls_started+=1
+                client.last_failure={'http_status':429,'response_headers':{'retry_after_seconds':.05}}
+                client.last_http_error={'status':429,'body_redacted':'{"error":{"code":"too_many_concurrent"}}'}
+                raise probe.RemoteModelError('fixture throttle')
+            return original(client,*args)
+        with patch.object(fixture.FakeClient,'generate_raw',generate):
+            code,_=self.run_probe(scheduling='rolling',wave_size=1)
+        self.assertEqual(code,0);rows=self.summary()['rows']
+        self.assertGreaterEqual((datetime.fromisoformat(rows[1]['started_at'])-datetime.fromisoformat(rows[0]['finished_at'])).total_seconds(),.049)
+        self.assertEqual(fixture.FakeClient.calls,6)
+
+    def test_rolling_stop_drains_active_requests_without_new_admissions(self):
+        original=probe.process_case
+        def process(entry,*args):
+            self.write(self.run_dir/'stop-requested.json',{'reason':'fixture'})
+            return original(entry,*args)
+        with patch.object(probe,'process_case',process):code,_=self.run_probe(scheduling='rolling',wave_size=2)
+        self.assertEqual(code,2);self.assertEqual(self.summary()['status'],'operator_stopped')
+        self.assertLessEqual(len(self.summary()['rows']),2)
+        self.assertEqual(self.summary()['in_flight_or_interrupted'],0)
+
+    def test_rolling_counts_submitted_but_not_yet_reserved_requests_against_budget(self):
+        import time
+        original=probe.process_case;done=threading.Event();started=0
+        def process(entry,*args):
+            nonlocal started
+            started+=1
+            if started==1:time.sleep(.1)
+            elif started==2:self.assertTrue(done.is_set())
+            result=original(entry,*args);done.set();return result
+        _,_,reservation=probe.common.fingerprint('fixture',probe.common.read(self.workspace/'request-0.json'))
+        with patch.object(probe,'process_case',process):
+            code,_=self.run_probe(scheduling='rolling',wave_size=2,max_accounted_tokens=reservation+12)
+        self.assertEqual(code,0);self.assertEqual(len(self.summary()['rows']),6)
+    def test_rolling_provider_quota_drains_without_refilling(self):
+        def reject(client,*args):
+            fixture.FakeClient.calls+=1;client.calls_started+=1
+            client.last_http_error={'status':429,'body_redacted':'{"error":{"code":"pack_exhausted"}}'}
+            raise probe.RemoteModelError('fixture exhausted key')
+        with patch.object(fixture.FakeClient,'generate_raw',reject):
+            code,_=self.run_probe(scheduling='rolling',wave_size=2)
+        self.assertEqual(code,2)
+        self.assertEqual(self.summary()['status'],'provider_budget_exhausted')
+        self.assertLessEqual(fixture.FakeClient.calls,2)
+        self.assertEqual(self.summary()['in_flight_or_interrupted'],0)
+
+    def test_case_cap_clips_a_large_wave_and_resumes_without_duplicates(self):
+        code,_=self.run_probe(wave_size=10,max_new_cases=2)
+        self.assertEqual(code,0)
+        self.assertEqual(self.summary()['status'],'case_limit_reached')
+        self.assertEqual(len(self.summary()['rows']),2)
+        self.assertEqual(fixture.FakeClient.calls,2)
+        first_ids={r['case_id'] for r in self.summary()['rows']}
+        code,_=self.run_probe(wave_size=10,max_new_cases=1)
+        self.assertEqual(code,0)
+        self.assertEqual(len(self.summary()['rows']),3)
+        self.assertEqual(fixture.FakeClient.calls,3)
+        self.assertTrue(first_ids <= {r['case_id'] for r in self.summary()['rows']})
+    def test_zero_new_case_cap_does_not_load_credentials_or_post(self):
+        code,credentials=self.run_probe(max_new_cases=0)
+        self.assertEqual(code,0)
+        self.assertEqual(credentials,0)
+        self.assertEqual(fixture.FakeClient.calls,0)
     def test_five_in_parallel_barrier_then_next_wave(self):
         gate=threading.Event();mutex=threading.Lock();active=0;maximum=0;started=0
         original=fixture.FakeClient.generate_raw
