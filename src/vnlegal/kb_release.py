@@ -11,7 +11,7 @@ from .rag.storage import file_digest,inside,read_json,write_json,write_rows
 
 REPO='legalgraphrag-teamm/vn-legalgraphrag-data'
 PREFIX='releases/kb-handoff-20261201-v001'
-TOKEN=re.compile(rb'(?:sk-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{25,})')
+TOKEN=re.compile(rb'(?<![A-Za-z0-9_-])(?:sk-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{25,})')
 
 
 def collect_passes(root):
