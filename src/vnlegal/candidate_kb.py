@@ -167,7 +167,7 @@ def bind_statistical_provenance(graph,case_sources):
     graph.validate()
 
 
-def build(root,package,benchmark,output):
+def build(root,package,benchmark,output,*,ontology_embedding=None):
     root=Path(root).resolve();package=inside(root,package);benchmark=inside(root,benchmark);output=inside(root,output)
     if output.exists():raise FileExistsError('Use a new KB snapshot')
     pm=read_json(package/'manifest.json')
@@ -183,14 +183,20 @@ def build(root,package,benchmark,output):
     write_rows(output/'features-candidate.jsonl',features)
     print(json.dumps({'event':'build_rule'}),flush=True)
     rule=literal_rule_layer(documents);rule.save(output/'rule-candidate.json')
-    embedding=LexicalFeatureEmbedding([feature_text(r['features']) for r in features])
-    write_json(output/'lexical-feature-model.json',dict(model_id=embedding.model_id,revision=embedding.revision,
-        dimensions=embedding.dimensions,idf=embedding.idf,scientific_status=embedding.scientific_status),exclusive=True)
+    embedding=ontology_embedding or LexicalFeatureEmbedding([feature_text(r['features']) for r in features])
+    if ontology_embedding is None:
+        write_json(output/'lexical-feature-model.json',dict(model_id=embedding.model_id,revision=embedding.revision,
+            dimensions=embedding.dimensions,idf=embedding.idf,scientific_status=embedding.scientific_status),exclusive=True)
+    else:
+        write_json(output/'semantic-feature-model.json',dict(model_id=embedding.model_id,revision=embedding.revision,
+            scientific_status='candidate_semantic_feature_embeddings'),exclusive=True)
+        many=getattr(embedding,'embed_many',None)
+        if many:many([feature_text(r['features']) for r in features])
     print(json.dumps({'event':'build_ontology','embedding':embedding.model_id,'paid_api':False}),flush=True)
     ontology=build_ontology(fact,features,embedding,ExtractivePreview(),k=3,production=False)
     bind_statistical_provenance(ontology,{d['case_id']:d['source_id'] for d in documents if d['kind']=='case'})
-    ontology.metadata.update(scientific_status=embedding.scientific_status,summary_kind='extractive_preview_no_LLM',
-        semantic_embedding_configured=False)
+    ontology.metadata.update(scientific_status=getattr(embedding,'scientific_status','candidate_semantic_feature_embeddings'),
+        summary_kind='extractive_preview_no_LLM',semantic_embedding_configured=ontology_embedding is not None)
     ontology.save(output/'ontology-candidate.json')
     merged=merge_snapshots([output/'fact-candidate.json',output/'rule-candidate.json',output/'ontology-candidate.json'])
     merged.save(output/'merged-candidate.json')
@@ -214,7 +220,7 @@ def build(root,package,benchmark,output):
     report=dict(corpus_snapshot=cm['snapshot_id'],case_documents=len(records),law_documents=sum(d['kind']=='law' for d in documents),
         chunks=len(chunks),fact=fact.validate(),rule=rule.validate(),ontology=ontology.validate(),merged=bound.validate(),
         ontology_clusters=ontology.metadata['cluster_count'],ontology_k=3,index_backend='tfidf',
-        semantic_embedding_configured=False,community_summaries='extractive_preview_no_generation',
+        semantic_embedding_configured=ontology_embedding is not None,community_summaries='extractive_preview_no_generation',
         candidate_only=True,production_ready=False,law_checklists_reviewed=0,
         layer_node_types={name:dict(Counter(n['type'] for n in graph.nodes.values())) for name,graph in [('fact',fact),('rule',rule),('ontology',ontology)]},
         smoke_queries=min(5,len(queries)),smoke_retrievals=len(smoke),api_called=False,

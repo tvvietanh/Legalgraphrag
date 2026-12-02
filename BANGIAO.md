@@ -1,5 +1,46 @@
 # Bàn giao LegalGraphRAG — 01/12/2026
 
+## Tiếp tục ngày 02/12/2026
+
+- BGE-M3 INT8 trên corpus v002 đã hoàn tất: 7.364 chunks, dev40 × 2 = 80 kết quả,
+  400 đoạn trích khớp nguồn. Đã khắc phục lỗi UTF-8/khóa file trên Windows.
+- Đã chạy lại smoke trên dữ liệu restore: ranking/metric của 80 kết quả TF-IDF
+  khớp bản đóng băng; graph giữ nguyên candidate.
+- Benchmark mở rộng đã kiểm toán 1.402 câu hình sự hợp lệ từ các split public
+  của ViLegalExperts cùng revision đã pin. Bộ local mới có 1.200 test + 40 dev;
+  không phải protocol test chính thức. Tách riêng câu từng được đo trước đây.
+- Tập 1.050 pass mới đã được kiểm lại bằng validator đóng băng của snapshot.
+  Chính sách bảo thủ bổ sung 134 hồ sơ; corpus nghiên cứu mới có 786 hồ sơ,
+  844 điều luật và 8.716 chunks. Hồ sơ chưa đạt vẫn được giữ ở danh mục deferred.
+- Dense index 8.716 chunks và Ontology BGE mới đã xong (104 cụm). Graph hợp nhất
+  có 24.717 nodes/40.058 edges, toàn bộ vẫn candidate, không đổi gate production.
+- Retrieval mới đã xong: 120 lượt trên dev40 và 3.600 lượt trên 1.200 test.
+  Recall@5 theo điều luật (n=785): vector 0,5987; naive graph 0,5363;
+  project graph 0,4637. Theo văn bản (n=415): 0,7904; 0,6506; 0,6506.
+  Đây là kết quả retrieval, chưa phải kết luận chất lượng trả lời/lập luận.
+- QA local và bộ chấm đã smoke thành công trên mẫu thật. Kiểm tra context của
+  toàn bộ 3.720 đầu vào không phát hiện vượt giới hạn; ngân sách tối đa 8.192 tokens.
+  **Chưa hoàn tất generation dev240 và test7.200 kết quả của sáu phương án.**
+  Checkpoint 08:24 ngày 02/12/2026 (Asia/Saigon): đã lưu 18/240 kết quả dev
+  sau generation và judge (3 câu qua đủ 6 phương án), không có lỗi request/judge;
+  test QA vẫn 0/7.200, driver lock đang hoạt động. Đã kiểm tra tiếp tục từ
+  checkpoint. Cache runtime được giới hạn 256 MiB để
+  chạy dài; không đổi weights/sampling/context/KV type. Xem `status` để lấy số mới.
+- Bộ hồi quy 71 tests: 70 đạt, 1 bỏ qua theo điều kiện Windows; sau tối ưu replay,
+  17 tests benchmark tiếp tục đạt. Kiểm toán 7.360 file cũ chỉ đổi progress cache
+  dự kiến, không đổi corpus/index/vector/kết quả cũ, không xóa dữ liệu.
+- Entry point mới: `scripts/continue-kb-handoff.py`; protocol và metric:
+  [criminal-research-benchmark.md](docs/offices/criminal-research-benchmark.md).
+  Retrieval đo thật: `data/runs/labor-a-benchmark-1200-v001/`. Run QA mới dùng
+  `data/runs/labor-a-benchmark-1200-v002/`, tái sử dụng retrieval sau kiểm tra
+  hash/offset/metric; không tính lại embedding. Artifact thật không vào Git.
+- Dịch vụ model local: `scripts/start-local-qa-service.ps1` (WSL Ubuntu, cổng
+  loopback 11435, cloud/pruning tắt). Không chạy thêm nếu dịch vụ đang hoạt động.
+  Theo dõi bằng `scripts/continue-kb-handoff.py status`; `resume` giữ các kết quả
+  đã lưu. Dev có lỗi thì dừng, không tự retry request chưa rõ hoặc mở test QA.
+- Extraction giữ dừng; không dùng API trả phí, đổi active pointer hoặc tự nâng
+  verified/production_ready. Những phần dưới đây mô tả trạng thái lịch sử khi bàn giao.
+
 Đọc file này trước khi chạy. Nhánh làm việc chính: **office-khang** tại https://github.com/tvvietanh/Legalgraphrag/tree/office-khang. Mục tiêu tiếp theo là hoàn thiện KB và so sánh sáu phương án trên benchmark hình sự ViLegalExperts. Extraction và tiến trình BGE đã dừng theo yêu cầu người dùng, kể cả khi API còn usage. Không tự chạy lại extraction hoặc gọi API trả phí.
 
 ## Mã nguồn và dữ liệu cần lấy

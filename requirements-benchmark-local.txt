@@ -1,0 +1,2 @@
+# Local QA figures; model/runtime assets remain in ignored data/.
+matplotlib==3.10.8

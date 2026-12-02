@@ -111,3 +111,17 @@ workers. Scripts `restore-kb-release.py`, `verify-kb-handoff.py` provide portabl
 restore and real-data dev40 reproduction; `restore-bge-model.py` explicitly
 fetches pinned public weights only when invoked. No candidate graph is promoted
 by restoring it; legal review gates remain in effect.
+
+## Local continuation and research benchmark (2026-12-02)
+
+`handoff_continue.py` applies the frozen validator and conservative metadata
+policy to the additional pass snapshot. `benchmark_sources.py` prepares the
+versioned 1,200-question local criminal evaluation with split/exposure provenance.
+`research_qa.py` supplies source-only QA, exact local-call journals and bounded
+schemas; `research_metrics.py` separates retrieval, reference agreement and
+source support. `research_reuse.py` validates inherited retrieval measurements.
+`research_benchmark.py` controls dev-before-test generation, while
+`benchmark_figures.py` creates the standalone diagrams and result plots.
+Use `scripts/continue-kb-handoff.py` and the
+[local benchmark protocol](criminal-research-benchmark.md). Current measured
+progress is in `BANGIAO.md`; the dated section above records the original handoff.
