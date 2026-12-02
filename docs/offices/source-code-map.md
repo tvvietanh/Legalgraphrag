@@ -81,6 +81,8 @@ sidecars and do not replace canonical case schemas or production KB gates.
 release. `extraction_batch.narrative_region()` cuts conservative narrative
 boundaries; `narrative_segments()` keeps exact source offsets.
 `format_experiment.material()` serializes the structured-text prompt.
+`compare-extraction-formats.py` compares JSON/text input and output on five fixed cases; it prepares offline by default and `--run` enables at most 20 paid requests.
+`compare-extraction-formats.py` compares JSON/text input and output on five fixed cases; it prepares offline by default and `--run` enables at most 20 paid requests.
 `run-extraction-500.py` calls `BudgetedModel` through a raw-persisting adapter,
 then parses JSON and calls `extraction_batch.quality()` for classification.
 Source failures and model failures are separate; no automatic paid retry is
