@@ -1,8 +1,8 @@
 """Comparable retrieval/QA experiments with durable per-question checkpoints."""
 from contextlib import contextmanager
-import fcntl
 from pathlib import Path
 import time
+from ..file_lock import acquire, release
 from ..graph import GraphSnapshot
 from ..agents.contracts import LegalQuery, evidence_envelope
 from ..agents.researcher import Researcher
@@ -188,13 +188,13 @@ def evaluation_sources(q, ranked, retriever):
 def run_lock(output):
     with (Path(output) / 'runner.lock').open('a') as stream:
         try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquire(stream)
         except BlockingIOError:
             raise ValueError('Experiment already running') from None
         try:
             yield
         finally:
-            fcntl.flock(stream, fcntl.LOCK_UN)
+            release(stream)
 
 
 def run(retriever, benchmark, output, *, model=None, graph=None, embedding=None,

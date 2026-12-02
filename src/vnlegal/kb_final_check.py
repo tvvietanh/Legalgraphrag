@@ -68,7 +68,7 @@ def roundtrip(snapshot, case):
     refs=case['refs'];errors=[];attention=[]
     try:
         parsed=read(snapshot/refs['output']['path'])
-        text=(snapshot/refs['raw_content']['path']).read_text()
+        text=(snapshot/refs['raw_content']['path']).read_text(encoding='utf-8')
         if strict_json(text)!=parsed:errors.append('raw_content_output_mismatch')
         if 'raw_response' in refs:
             envelope=assemble_for_audit((snapshot/refs['raw_response']['path']).read_bytes())
@@ -163,7 +163,7 @@ def finalize(snapshot, output, benchmark=None):
                                               result['flags']!=previous[case['case_id']]['flags'])
         checks.append(result)
         if result['machine_eligible']:
-            documents[case['case_id']]=(snapshot/case['refs']['source_text']['path']).read_text()
+            documents[case['case_id']]=(snapshot/case['refs']['source_text']['path']).read_text(encoding='utf-8')
             narratives[case['case_id']]=read(snapshot/case['refs']['source_map']['path'])['passage']['text']
         if len(checks)%500==0:print(json.dumps({'event':'final_check','cases_checked':len(checks)}),flush=True)
     groups=proposed_groups(documents)

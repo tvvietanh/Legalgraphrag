@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 import tarfile
 import tempfile
@@ -37,8 +38,15 @@ class ReleaseTests(unittest.TestCase):
     def test_reject_secret_and_symlink(self):
         root=self.root;p=root/'a.txt';p.write_text('hf_'+'a'*30)
         with self.assertRaisesRegex(ValueError,'credential'):package_archive(root,['a.txt'],root/'a.tar.gz')
-        p.write_text('safe');(root/'link').symlink_to(p)
-        with self.assertRaisesRegex(ValueError,'Symlink'):regular_files(root,['link'])
+        p.write_text('safe')
+        with self.subTest('filesystem symlink'):
+            try:
+                (root/'link').symlink_to(p)
+            except OSError as exc:
+                if os.name=='nt' and exc.winerror==1314:
+                    self.skipTest('Windows account lacks the privilege to create a symlink fixture')
+                raise
+            with self.assertRaisesRegex(ValueError,'Symlink'):regular_files(root,['link'])
         p.rename(root/'credentials.local.json')
         with self.assertRaisesRegex(ValueError,'Forbidden'):regular_files(root,['credentials.local.json'])
 

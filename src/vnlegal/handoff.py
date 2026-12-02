@@ -156,10 +156,17 @@ def safe_restore(archive_path, destination, *, max_bytes=30 * 1024**3):
                 continue
             target = inside(destination, m.name)
             target.parent.mkdir(parents=True, exist_ok=True)
-            with archive.extractfile(m) as source, tempfile.NamedTemporaryFile(dir=target.parent) as staged:
-                shutil.copyfileobj(source, staged)
-                staged.flush()
-                install(staged.name, target)
+            staged_path = None
+            try:
+                with archive.extractfile(m) as source, tempfile.NamedTemporaryFile(
+                        dir=target.parent, delete=False) as staged:
+                    staged_path = Path(staged.name)
+                    shutil.copyfileobj(source, staged)
+                    staged.flush()
+                install(staged_path, target)
+            finally:
+                if staged_path is not None:
+                    staged_path.unlink(missing_ok=True)
             count += 1
     manifest_path = destination / 'snapshot-manifest.json'
     if manifest_path.exists():
@@ -223,7 +230,7 @@ def build_guide_zip(code, output):
             p = code / rel
             if p.is_symlink():
                 raise ValueError('Symlink forbidden in code handoff')
-            files.append((str(rel), p))
+            files.append((rel.as_posix(), p))
     required = {'src/vnlegal/handoff.py', 'scripts/handoff-data.py', 'config/labor-b-data.json',
                 'resources/labor-b-guide/README.md', 'resources/labor-b-guide/run.sh', 'pyproject.toml'}
     if not required <= {rel for rel, _ in files}:

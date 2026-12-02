@@ -63,7 +63,7 @@ def regular_files(root,paths):
         for f in (sorted(p.rglob('*')) if p.is_dir() else [p]):
             if f.is_symlink():raise ValueError('Symlink forbidden in release')
             if not f.is_file():continue
-            name=str(f.relative_to(root))
+            name=f.relative_to(root).as_posix()
             if (any(x in f.relative_to(root).parts for x in ('.hf','.git','.venv','__pycache__'))
                     or 'credentials' in f.name or f.name.startswith('.env') or f.suffix in ('.tmp','.partial')):
                 raise ValueError('Forbidden release input: '+name)
