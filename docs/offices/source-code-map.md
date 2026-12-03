@@ -125,3 +125,24 @@ source support. `research_reuse.py` validates inherited retrieval measurements.
 Use `scripts/continue-kb-handoff.py` and the
 [local benchmark protocol](criminal-research-benchmark.md). Current measured
 progress is in `BANGIAO.md`; the dated section above records the original handoff.
+
+## Rented GPU benchmark
+
+`scripts/analyze-rental-benchmark.py` audits saved artifacts and produces offline
+comparison tables, raw token accounting, paired-CI figures and a preserved Judge
+error package. It does not import an inference runtime or contact a model service.
+
+`scripts/score-saved-rag-metrics.py` adds retrieval Precision/F1, validates saved
+MRR/Recall, and computes accent-preserving ROUGE-L and exact-match adapted METEOR
+from existing records only. Arithmetic lives in `vnlegal.saved_metrics`; install
+the optional `offline-metrics` dependencies to reproduce it. Reports require a
+new output directory and retain input hashes, per-query scores and paired CIs.
+
+- `src/vnlegal/rental_benchmark.py`: guarded remote inference, immutable journals, Dev gate, deadlines and optional extension.
+- `src/vnlegal/rental_report.py`: metric figures and blinded manual-review export.
+- `scripts/prepare-rental-benchmark.py`: inference-free primary and extension dataset freezes.
+- `scripts/run-rental-benchmark.py`: rented-host entrypoint; rejects personal-host inference.
+- `scripts/monitor-rental-benchmark.py`: SSH delta backups and verified heartbeat, no inference.
+- `config/benchmark-gpu-6h-v001.json`: three-system Qwen3:4B/BGE-M3 protocol.
+- `tests/test_rental_benchmark.py`: synthetic safety, replay and report regression tests.
+- [Execution protocol](rented-gpu-benchmark.md).

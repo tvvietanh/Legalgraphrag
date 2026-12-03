@@ -1,5 +1,44 @@
 # Bàn giao LegalGraphRAG — 01/12/2026
 
+## Cập nhật 03/12/2026: đã kết thúc phiên benchmark GPU thuê
+
+- Ubuntu/RTX PRO 4000 Blackwell đã được cấu hình; 323 tệp đầu vào khớp SHA-256.
+  Giữ nguyên corpus, BGE-M3 INT8 index và graph candidate; không extraction,
+  không nâng verified/production, không API trả phí và không inference local.
+- Qwen3:4B cho cả ba hệ thống, Agent và Judge. Phương án đề xuất là Full QA adapter
+  (Researcher → Auditor → Adjudicator QA), không phải pipeline LJP đã duyệt pháp lý.
+- Dev40 lấy từ Train: đủ 120/120 kết quả không lỗi. Bộ chính300 = Test205 + Train95:
+  đủ 900/900 bản ghi, không lỗi generation, nhưng một lượt Judge Vector bị lỗi schema.
+  Query `vle:qa:test:4599`: raw có reference_ids lặp ID11; giữ nguyên để chấm bổ sung sau.
+- Test205 có 204 câu đã được đo retrieval/baseline; không gọi là blind holdout mới.
+  Báo cáo tách cohort và mẫu số; không tự điền điểm cho lượt Judge lỗi.
+- Người dùng đã yêu cầu **không chạy thêm 100 câu mở rộng**. Extension có 0 kết quả;
+  không tự khởi chạy lại benchmark hoặc model. Extraction tiếp tục giữ dừng.
+- Run gốc và checkpoint: `data/runs/labor-a-gpu-300-v003/`.
+  Các lần smoke/thử thất bại và raw được giữ riêng, không ghi đè.
+- Archive cuối: `data/backups/rental-gpu-20261203-final-20261203T045631Z/`.
+  Đã xác minh toàn bộ 14.146 tệp (138.266.966 byte) bằng SHA-256.
+  Hoàn tất kiểm tra lúc 11:57:27, sau mốc thuê dự kiến 11:51:20 khi SSH vẫn truy cập được;
+  không khẳng định đã xuất toàn bộ trước hạn. Xem `integrity-receipt.json` trong thư mục trên.
+- Đã dừng Ollama và kiểm tra không còn tiến trình thí nghiệm/compute GPU lúc 11:58:11
+  ngày 03/12/2026 (Asia/Saigon). Có `shutdown-receipt.json`; chưa thao tác kết thúc
+  hợp đồng/tính phí trên trang nhà cung cấp. Không xóa dữ liệu máy thuê.
+- Phân tích ngoại tuyến: `data/reports/labor-a-gpu-300-v003-analysis-v001/README.md`.
+  Kèm toàn bộ metric/CI CSV, kiểm toán raw, biểu đồ và hồ sơ `judge-error-preserved/`.
+  Đã tái tính 1.020 dòng Dev+Test, đối chiếu hash và span; không gọi model/embedding.
+- Các điểm Judge chưa được người chấm xác nhận. Unsupported Premise bão hòa100%
+  trên cả ba hệ thống, không dùng xếp hạng. Báo cáo gốc giữ nguyên cả lỗi và giới hạn.
+- Công cụ phân tích: `scripts/analyze-rental-benchmark.py` (chỉ đọc artifact, không inference).
+  Metric bổ sung đã tính trên đủ900 bản ghi, giữ nguyên báo cáo cũ tại:
+  `data/reports/labor-a-gpu-300-v003-supplementary-metrics-v001/README.md`.
+  Công cụ chạy lại: `scripts/score-saved-rag-metrics.py` (chọn thư mục output mới).
+  Có Precision/F1 retrieval trước/sau Agent, MRR kiểm tra lại, ROUGE-L và
+  METEOR-exact-vi; protocol tiếng Việt thích nghi được công khai, không gọi là
+  điểm official ViLegalExpert. Không inference local và chưa đo BERTScore.
+  Protocol thực thi: [rented-gpu-benchmark.md](docs/offices/rented-gpu-benchmark.md).
+  Các trạng thái worker trong những mục dưới đây là lịch sử, không phải tác vụ đang chạy.
+
+
 ## Tiếp tục ngày 02/12/2026
 
 - BGE-M3 INT8 trên corpus v002 đã hoàn tất: 7.364 chunks, dev40 × 2 = 80 kết quả,
