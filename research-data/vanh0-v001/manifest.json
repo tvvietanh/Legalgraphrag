@@ -1,0 +1,74 @@
+{
+  "schema_version": "vnlegal.research-data-release.v1",
+  "release_id": "vanh0-v001",
+  "created_date": "2026-12-04",
+  "branch": "vanh0",
+  "code_commit": "7ba96613eedbeab95f95f2595cdd4f240e2af911",
+  "file_count": 23178,
+  "total_bytes": 2008583846,
+  "archive_bytes": 472633507,
+  "inventory_sha256": "21fd23ae1c6c1c7647a9678596d6b13a66017bb7390feca7582253b7a2229c5a",
+  "parts": [
+    {
+      "path": "research-data.tar.gz.part001",
+      "bytes": 94371840,
+      "sha256": "060f8d77aed3ca9fe5bb0fdb79b76e54a8b779b3357e07809b3e247b5b894988"
+    },
+    {
+      "path": "research-data.tar.gz.part002",
+      "bytes": 94371840,
+      "sha256": "ec7dc7ec6be3e675fc3b003051882e4ce9f23ce643757ff23a01f5c0f4338bca"
+    },
+    {
+      "path": "research-data.tar.gz.part003",
+      "bytes": 94371840,
+      "sha256": "d3446a24c2a9862b1a3aaeca49d179e1517329318b453da47ac7fb26d7f62639"
+    },
+    {
+      "path": "research-data.tar.gz.part004",
+      "bytes": 94371840,
+      "sha256": "c17284e564fbd626c7e6a35c7c1f330c5de9da3de7ff875a5a614ee4def19b46"
+    },
+    {
+      "path": "research-data.tar.gz.part005",
+      "bytes": 94371840,
+      "sha256": "302f5c19b4d752488620cc0f8136a23b86ace601aab027bb07efbc61921ce7d1"
+    },
+    {
+      "path": "research-data.tar.gz.part006",
+      "bytes": 774307,
+      "sha256": "6b14055f2c1014cb55260370c8f2c0452cae37cc2073bc3ab8a3c65c97e66c7c"
+    }
+  ],
+  "included_roots": [
+    "data/kb",
+    "data/benchmarks",
+    "data/runs",
+    "data/reports",
+    "data/reviews",
+    "data/reference"
+  ],
+  "excluded_categories": [
+    "credentials and keys",
+    "model weights and runtimes",
+    "environments and tools",
+    "restored/handoff/worker copies",
+    "backups and transfer archives",
+    "validator workspace, backup-history and sync staging",
+    "credential logs and token ledgers"
+  ],
+  "secret_scan": {
+    "file_count": 23178,
+    "findings": 0,
+    "method": "streaming key patterns and literal credentials; filename/directory exclusions",
+    "limitation": "Pattern-based scan is not a guarantee that all sensitive information is absent."
+  },
+  "verified": false,
+  "production_ready": false,
+  "notes": [
+    "Existing candidate/review statuses are preserved.",
+    "Includes raw responses and checkpoints; no inference or rescoring performed.",
+    "This archive contains research source text and responses; user explicitly authorized publication on vanh0.",
+    "Models and excluded upstream restored snapshots must be obtained separately when required by original manifests."
+  ]
+}
